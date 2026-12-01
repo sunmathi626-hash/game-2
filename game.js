@@ -8,71 +8,78 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const scannerStatuses = [
+const cameraStatuses = [
   {
-    container: document.getElementById("scannerOneStatus"),
-    state: document.getElementById("scannerOneState"),
-    direction: document.getElementById("scannerOneDirection"),
-    countdown: document.getElementById("scannerOneCountdown")
+    container: document.getElementById("cameraOneStatus"),
+    state: document.getElementById("cameraOneState"),
+    direction: document.getElementById("cameraOneDirection"),
+    countdown: document.getElementById("cameraOneCountdown")
   },
   {
-    container: document.getElementById("scannerTwoStatus"),
-    state: document.getElementById("scannerTwoState"),
-    direction: document.getElementById("scannerTwoDirection"),
-    countdown: document.getElementById("scannerTwoCountdown")
+    container: document.getElementById("cameraTwoStatus"),
+    state: document.getElementById("cameraTwoState"),
+    direction: document.getElementById("cameraTwoDirection"),
+    countdown: document.getElementById("cameraTwoCountdown")
   }
 ];
 
 const corridor = { left: 220, right: 680 };
 const crossingX = 450;
-const routeHalfWidth = 25;
+const routeHalfWidth = 10;
 const playerStart = { x: crossingX - 26, y: 414 };
 const player = {
   x: playerStart.x,
   y: playerStart.y,
   width: 52,
   height: 52,
-  speed: 4.2
+  speed: 3.5
 };
-const scanners = [
+const cameraHalfCycle = 10000;
+const cameraCycle = cameraHalfCycle * 2;
+const cameraSweepHalfRange = 0.95;
+const cameraHalfAngle = 0.38;
+const secondCameraInitialAngle = Math.PI + 0.25;
+const cameras = [
   {
-    minX: 230,
-    maxX: 670,
-    x: 230,
-    oneWayDuration: 14000,
-    startsAtMin: true,
-    beamWidth: 120,
-    beamTop: 276,
-    beamBottom: 376,
-    trackY: 260,
-    safeDistance: 130,
+    x: 280,
+    y: 390,
+    targetAngle: 0,
+    minAngle: -cameraSweepHalfRange,
+    maxAngle: cameraSweepHalfRange,
+    angle: cameraSweepHalfRange,
+    range: 185,
+    halfAngle: cameraHalfAngle,
+    phaseOffset: cameraHalfCycle,
+    zonePassedY: 320,
     safe: true,
-    movingRight: true
+    sweepingIncreasing: false
   },
   {
-    minX: 230,
-    maxX: 670,
-    x: 670,
-    oneWayDuration: 16000,
-    startsAtMin: false,
-    beamWidth: 120,
-    beamTop: 118,
-    beamBottom: 218,
-    trackY: 102,
-    safeDistance: 130,
-    safe: true,
-    movingRight: false
+    x: 620,
+    y: 155,
+    targetAngle: Math.PI,
+    minAngle: Math.PI - cameraSweepHalfRange,
+    maxAngle: Math.PI + cameraSweepHalfRange,
+    angle: secondCameraInitialAngle,
+    range: 185,
+    halfAngle: cameraHalfAngle,
+    phaseOffset: cameraHalfCycle +
+      (Math.PI + cameraSweepHalfRange - secondCameraInitialAngle) /
+      (cameraSweepHalfRange * 2) * cameraHalfCycle,
+    zonePassedY: 93,
+    safe: false,
+    sweepingIncreasing: false
   }
 ];
-const exitDoor = { x: crossingX - 40, y: 34, width: 80, height: 86 };
+const exitDoor = { x: crossingX - 40, y: 16, width: 80, height: 54 };
 const keys = {};
 
 let elapsed = 0;
 let started = false;
 let paused = false;
 let completed = false;
-let passedFirstScanner = false;
-let passedSecondScanner = false;
+let passedFirstCamera = false;
+let passedSecondCamera = false;
 let lastFrameTime = performance.now();
 let messageUntil = 0;
 let temporaryMessage = "";
@@ -112,11 +119,12 @@ function drawRoom() {
   ctx.lineTo(corridor.right, canvas.height - 32);
   ctx.stroke();
 
-  drawZone(corridor.left, 246, corridor.right - corridor.left, 148, "#fff4d6", "ZONE 1");
-  drawZone(corridor.left, 88, corridor.right - corridor.left, 148, "#e5f4ff", "ZONE 2");
+  drawZone(corridor.left, 292, corridor.right - corridor.left, 166, "#fff2ce", "ZONE 1 - CAMERA 1");
+  drawZone(corridor.left, 68, corridor.right - corridor.left, 192, "#e5f4ff", "ZONE 2 - CAMERA 2");
+  drawWaitingArea();
   drawRoute();
   drawExit();
-  scanners.forEach(drawScanner);
+  cameras.forEach(drawCamera);
   drawStartMarker();
 }
 
@@ -126,7 +134,7 @@ function drawZone(x, y, width, height, color, label) {
   ctx.globalAlpha = 0.38;
   ctx.fillRect(x, y, width, height);
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = "rgba(76, 106, 136, 0.28)";
+  ctx.strokeStyle = "rgba(76, 106, 136, 0.3)";
   ctx.lineWidth = 2;
   ctx.setLineDash([9, 8]);
   ctx.strokeRect(x + 5, y + 5, width - 10, height - 10);
@@ -138,10 +146,21 @@ function drawZone(x, y, width, height, color, label) {
   ctx.restore();
 }
 
+function drawWaitingArea() {
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillRect(corridor.left + 12, 262, corridor.right - corridor.left - 24, 28);
+  ctx.fillStyle = "#52677e";
+  ctx.font = "bold 12px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("WAIT HERE FOR CAMERA 2", crossingX, 280);
+  ctx.restore();
+}
+
 function drawRoute() {
   ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.fillRect(crossingX - 65, 34, 130, canvas.height - 68);
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillRect(crossingX - 54, 32, 108, canvas.height - 64);
   ctx.setLineDash([17, 14]);
   ctx.lineWidth = 8;
   ctx.strokeStyle = "rgba(255,255,255,0.96)";
@@ -152,53 +171,51 @@ function drawRoute() {
   ctx.restore();
 }
 
-function drawScanner(scanner, index) {
-  const beamX = scanner.x - scanner.beamWidth / 2;
-  const beamHeight = scanner.beamBottom - scanner.beamTop;
-  const beamColor = scanner.safe ? "48, 168, 96" : "229, 57, 53";
-  const beamGradient = ctx.createLinearGradient(beamX, 0, beamX + scanner.beamWidth, 0);
-  beamGradient.addColorStop(0, `rgba(${beamColor}, 0.06)`);
-  beamGradient.addColorStop(0.5, `rgba(${beamColor}, 0.34)`);
-  beamGradient.addColorStop(1, `rgba(${beamColor}, 0.06)`);
+function drawCamera(camera, index) {
+  const tipX = camera.x + Math.cos(camera.angle) * camera.range;
+  const tipY = camera.y + Math.sin(camera.angle) * camera.range;
+  const color = camera.safe ? "rgba(39, 169, 91, 0.2)" : "rgba(239, 76, 62, 0.3)";
 
   ctx.save();
-  ctx.strokeStyle = "#536b82";
-  ctx.lineWidth = 8;
-  ctx.lineCap = "round";
+  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(scanner.minX, scanner.trackY);
-  ctx.lineTo(scanner.maxX, scanner.trackY);
+  ctx.moveTo(camera.x, camera.y);
+  ctx.arc(camera.x, camera.y, camera.range, camera.angle - camera.halfAngle, camera.angle + camera.halfAngle);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = camera.safe ? "rgba(35, 150, 81, 0.75)" : "rgba(202, 53, 48, 0.85)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(tipX, tipY);
   ctx.stroke();
 
   ctx.fillStyle = "#536b82";
-  for (const x of [scanner.minX, scanner.maxX]) {
-    ctx.beginPath();
-    ctx.arc(x, scanner.trackY, 8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.fillStyle = beamGradient;
-  ctx.fillRect(beamX, scanner.beamTop, scanner.beamWidth, beamHeight);
-  ctx.strokeStyle = scanner.safe ? "rgba(35, 150, 81, 0.85)" : "rgba(202, 53, 48, 0.85)";
-  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(scanner.x, scanner.beamTop);
-  ctx.lineTo(scanner.x, scanner.beamBottom);
-  ctx.stroke();
-
-  ctx.shadowColor = "rgba(40, 62, 82, 0.3)";
-  ctx.shadowBlur = 9;
-  roundedRect(scanner.x - 25, scanner.trackY - 16, 50, 32, 9, "#344b63");
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = scanner.safe ? "#9de4b1" : "#ff9b82";
-  ctx.beginPath();
-  ctx.arc(scanner.x, scanner.trackY, 8, 0, Math.PI * 2);
+  ctx.arc(camera.x, camera.y, 13, 0, Math.PI * 2);
   ctx.fill();
+  ctx.translate(camera.x, camera.y);
+  ctx.rotate(camera.angle);
+  ctx.shadowColor = "rgba(35, 57, 78, 0.3)";
+  ctx.shadowBlur = 9;
+  roundedRect(-24, -15, 48, 30, 8, "#344b63");
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#9be7f3";
+  ctx.beginPath();
+  ctx.arc(15, 0, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#20384e";
+  ctx.beginPath();
+  ctx.arc(17, 0, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
+  ctx.save();
   ctx.fillStyle = "#243b53";
-  ctx.font = "bold 13px Trebuchet MS";
+  ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText(`SCANNER ${index + 1}`, scanner.x, scanner.trackY - 25);
+  ctx.fillText(`CAMERA ${index + 1}`, camera.x, camera.y - 28);
   ctx.restore();
 }
 
@@ -206,15 +223,15 @@ function drawExit() {
   ctx.save();
   roundedRect(exitDoor.x, exitDoor.y, exitDoor.width, exitDoor.height, 12, "#45b96e");
   ctx.fillStyle = "#82dfa1";
-  ctx.fillRect(exitDoor.x + 10, exitDoor.y + 12, exitDoor.width - 20, 12);
+  ctx.fillRect(exitDoor.x + 10, exitDoor.y + 10, exitDoor.width - 20, 10);
   ctx.fillStyle = "#fff4a3";
   ctx.beginPath();
-  ctx.arc(exitDoor.x + exitDoor.width - 17, exitDoor.y + 48, 5, 0, Math.PI * 2);
+  ctx.arc(exitDoor.x + exitDoor.width - 17, exitDoor.y + 34, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#267848";
-  ctx.font = "bold 17px Trebuchet MS";
+  ctx.font = "bold 15px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 23);
+  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 21);
   ctx.restore();
 }
 
@@ -264,70 +281,69 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function updateScanner(scanner, elapsedTime) {
-  const cycleDuration = scanner.oneWayDuration * 2;
-  const cyclePosition = elapsedTime % cycleDuration;
-  const movingForward = cyclePosition < scanner.oneWayDuration;
-  const speed = (scanner.maxX - scanner.minX) / scanner.oneWayDuration;
-  const progress = movingForward
-    ? cyclePosition / scanner.oneWayDuration
-    : (cyclePosition - scanner.oneWayDuration) / scanner.oneWayDuration;
-  const distance = progress * (scanner.maxX - scanner.minX);
-
-  if (scanner.startsAtMin) {
-    scanner.x = movingForward ? scanner.minX + distance : scanner.maxX - distance;
-    scanner.movingRight = movingForward;
-  } else {
-    scanner.x = movingForward ? scanner.maxX - distance : scanner.minX + distance;
-    scanner.movingRight = !movingForward;
-  }
-
-  const safeLeft = crossingX - scanner.safeDistance;
-  const safeRight = crossingX + scanner.safeDistance;
-  scanner.safe = scanner.x <= safeLeft || scanner.x >= safeRight;
-  scanner.secondsToChange = getSafeChangeCountdown(
-    scanner,
-    speed,
-    safeLeft,
-    safeRight
-  );
+function normalizedAngleDifference(angleA, angleB) {
+  return Math.atan2(Math.sin(angleA - angleB), Math.cos(angleA - angleB));
 }
 
-function getSafeChangeCountdown(scanner, speed, safeLeft, safeRight) {
+function pointInCameraView(camera) {
+  const playerX = player.x + player.width / 2;
+  const playerY = player.y + player.height / 2;
+  const dx = playerX - camera.x;
+  const dy = playerY - camera.y;
+  if (Math.hypot(dx, dy) > camera.range) return false;
+  return Math.abs(normalizedAngleDifference(Math.atan2(dy, dx), camera.angle)) <= camera.halfAngle;
+}
+
+function cameraSafeChangeCountdown(camera, angularSpeed, safeLow, safeHigh) {
   let time;
-  if (scanner.movingRight) {
-    if (scanner.safe && scanner.x <= safeLeft) {
-      time = (safeLeft - scanner.x) / speed;
-    } else if (!scanner.safe) {
-      time = (safeRight - scanner.x) / speed;
+  if (camera.sweepingIncreasing) {
+    if (camera.safe && camera.angle < safeLow) {
+      time = (safeLow - camera.angle) / angularSpeed;
+    } else if (!camera.safe) {
+      time = (safeHigh - camera.angle) / angularSpeed;
     } else {
-      time = (scanner.maxX - scanner.x + scanner.maxX - safeRight) / speed;
+      time = (camera.maxAngle - camera.angle + camera.maxAngle - safeHigh) / angularSpeed;
     }
-  } else if (scanner.safe && scanner.x >= safeRight) {
-    time = (scanner.x - safeRight) / speed;
-  } else if (!scanner.safe) {
-    time = (scanner.x - safeLeft) / speed;
+  } else if (camera.safe && camera.angle > safeHigh) {
+    time = (camera.angle - safeHigh) / angularSpeed;
+  } else if (!camera.safe) {
+    time = (camera.angle - safeLow) / angularSpeed;
   } else {
-    time = (scanner.x - scanner.minX + safeLeft - scanner.minX) / speed;
+    time = (camera.angle - camera.minAngle + safeLow - camera.minAngle) / angularSpeed;
   }
   return Math.max(1, Math.ceil(time / 1000));
 }
 
-function updateCycles() {
-  scanners.forEach((scanner, index) => {
-    updateScanner(scanner, elapsed);
-    const status = scannerStatuses[index];
-    const direction = scanner.movingRight ? "MOVING RIGHT" : "MOVING LEFT";
+function updateCamera(camera, index) {
+  const cyclePosition = (elapsed + camera.phaseOffset) % cameraCycle;
+  camera.sweepingIncreasing = cyclePosition < cameraHalfCycle;
+  const progress = camera.sweepingIncreasing
+    ? cyclePosition / cameraHalfCycle
+    : (cyclePosition - cameraHalfCycle) / cameraHalfCycle;
+  const range = camera.maxAngle - camera.minAngle;
+  const angularSpeed = range / cameraHalfCycle;
+  camera.angle = camera.sweepingIncreasing
+    ? camera.minAngle + progress * range
+    : camera.maxAngle - progress * range;
 
-    status.container.classList.toggle("safe", scanner.safe);
-    status.container.classList.toggle("danger", !scanner.safe);
-    status.container.classList.remove("ready");
-    status.state.textContent = scanner.safe ? "SAFE" : "DANGER";
-    status.direction.textContent = direction;
-    status.countdown.textContent = scanner.safe
-      ? `Danger in ${scanner.secondsToChange}s`
-      : `Safe in ${scanner.secondsToChange}s`;
-  });
+  const safeLow = camera.targetAngle - camera.halfAngle;
+  const safeHigh = camera.targetAngle + camera.halfAngle;
+  camera.safe = camera.angle < safeLow || camera.angle > safeHigh;
+  camera.secondsToChange = cameraSafeChangeCountdown(camera, angularSpeed, safeLow, safeHigh);
+
+  const status = cameraStatuses[index];
+  status.container.classList.toggle("safe", camera.safe);
+  status.container.classList.toggle("danger", !camera.safe);
+  status.container.classList.remove("ready");
+  status.state.textContent = camera.safe ? "SAFE" : "DANGER";
+  status.direction.textContent = camera.sweepingIncreasing ? "SWEEPING DOWN" : "SWEEPING UP";
+  status.countdown.textContent = camera.safe
+    ? `Danger in ${camera.secondsToChange}s`
+    : `Safe in ${camera.secondsToChange}s`;
+}
+
+function updateCycles() {
+  cameras.forEach(updateCamera);
 }
 
 function setTemporaryMessage(message) {
@@ -338,8 +354,8 @@ function setTemporaryMessage(message) {
 function resetPlayer(message) {
   player.x = playerStart.x;
   player.y = playerStart.y;
-  passedFirstScanner = false;
-  passedSecondScanner = false;
+  passedFirstCamera = false;
+  passedSecondCamera = false;
   setTemporaryMessage(message);
   clearKeys();
 }
@@ -363,32 +379,26 @@ function updatePlayer(deltaScale) {
   player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
   player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
 
-  for (let index = 0; index < scanners.length; index += 1) {
-    const scanner = scanners[index];
-    const beam = {
-      x: scanner.x - scanner.beamWidth / 2,
-      y: scanner.beamTop,
-      width: scanner.beamWidth,
-      height: scanner.beamBottom - scanner.beamTop
-    };
-    if (!scanner.safe && spriteCollision(player, beam)) {
-      resetPlayer(`Scanner ${index + 1} caught you. Wait for its SAFE gap and try again!`);
+  for (let index = 0; index < cameras.length; index += 1) {
+    if (pointInCameraView(cameras[index])) {
+      resetPlayer(`Camera ${index + 1} spotted you. Wait for SAFE and try again!`);
       return;
     }
   }
 
-  if (player.y + player.height < scanners[0].beamTop) passedFirstScanner = true;
-  if (passedFirstScanner && player.y + player.height < scanners[1].beamTop) {
-    passedSecondScanner = true;
+  const playerCenterY = player.y + player.height / 2;
+  if (playerCenterY < cameras[0].zonePassedY) passedFirstCamera = true;
+  if (passedFirstCamera && playerCenterY < cameras[1].zonePassedY) {
+    passedSecondCamera = true;
   }
 
   if (spriteCollision(player, exitDoor)) {
-    if (passedFirstScanner && passedSecondScanner) {
+    if (passedFirstCamera && passedSecondCamera) {
       completed = true;
       winMessage.classList.add("visible");
       clearKeys();
     } else {
-      resetPlayer("Wait for each scanner's SAFE gap before heading to the exit.");
+      resetPlayer("Wait for each camera to look away before passing its zone.");
     }
   }
 }
@@ -441,30 +451,32 @@ function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
-  scanners[0].x = scanners[0].minX;
-  scanners[0].movingRight = true;
-  scanners[0].safe = true;
-  scanners[1].x = scanners[1].maxX;
-  scanners[1].movingRight = false;
-  scanners[1].safe = true;
+  cameras[0].angle = cameras[0].maxAngle;
+  cameras[1].angle = secondCameraInitialAngle;
   started = false;
   paused = false;
   completed = false;
-  passedFirstScanner = false;
-  passedSecondScanner = false;
+  passedFirstCamera = false;
+  passedSecondCamera = false;
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  scannerStatuses.forEach(({ container, state, direction, countdown }) => {
-    container.classList.remove("safe", "danger");
-    container.classList.add("ready");
-    state.textContent = "READY";
-    direction.textContent = "Start when ready";
-    countdown.textContent = "Start when ready";
+  cameras.forEach((camera, index) => {
+    camera.safe = index === 0;
+    cameraStatusReset(index);
   });
   clearKeys();
+}
+
+function cameraStatusReset(index) {
+  const status = cameraStatuses[index];
+  status.container.classList.remove("safe", "danger");
+  status.container.classList.add("ready");
+  status.state.textContent = "READY";
+  status.direction.textContent = "Start when ready";
+  status.countdown.textContent = "Start when ready";
 }
 
 function startGame() {
@@ -522,4 +534,5 @@ hintButton.addEventListener("click", () => {
   hintButton.textContent = showing ? "Hide Hint" : "Hint";
 });
 
+cameras.forEach((_, index) => cameraStatusReset(index));
 requestAnimationFrame(gameLoop);
