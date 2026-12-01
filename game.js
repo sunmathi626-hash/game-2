@@ -8,25 +8,23 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const cameraStatuses = [
+const gateStatuses = [
   {
-    container: document.getElementById("cameraOneStatus"),
-    state: document.getElementById("cameraOneState"),
-    direction: document.getElementById("cameraOneDirection"),
-    countdown: document.getElementById("cameraOneCountdown")
+    container: document.getElementById("gateOneStatus"),
+    state: document.getElementById("gateOneState"),
+    countdown: document.getElementById("gateOneCountdown")
   },
   {
-    container: document.getElementById("cameraTwoStatus"),
-    state: document.getElementById("cameraTwoState"),
-    direction: document.getElementById("cameraTwoDirection"),
-    countdown: document.getElementById("cameraTwoCountdown")
+    container: document.getElementById("gateTwoStatus"),
+    state: document.getElementById("gateTwoState"),
+    countdown: document.getElementById("gateTwoCountdown")
   }
 ];
 
 const corridor = { left: 220, right: 680 };
-const crossingX = 450;
-const routeHalfWidth = 10;
-const playerStart = { x: crossingX - 26, y: 414 };
+const pathCenterX = 450;
+const pathHalfWidth = 28;
+const playerStart = { x: pathCenterX - 26, y: 414 };
 const player = {
   x: playerStart.x,
   y: playerStart.y,
@@ -34,52 +32,26 @@ const player = {
   height: 52,
   speed: 3.5
 };
-const cameraHalfCycle = 10000;
-const cameraCycle = cameraHalfCycle * 2;
-const cameraSweepHalfRange = 0.95;
-const cameraHalfAngle = 0.38;
-const secondCameraInitialAngle = Math.PI + 0.25;
-const cameras = [
-  {
-    x: 280,
-    y: 390,
-    targetAngle: 0,
-    minAngle: -cameraSweepHalfRange,
-    maxAngle: cameraSweepHalfRange,
-    angle: cameraSweepHalfRange,
-    range: 185,
-    halfAngle: cameraHalfAngle,
-    phaseOffset: cameraHalfCycle,
-    zonePassedY: 320,
-    safe: true,
-    sweepingIncreasing: false
-  },
-  {
-    x: 620,
-    y: 155,
-    targetAngle: Math.PI,
-    minAngle: Math.PI - cameraSweepHalfRange,
-    maxAngle: Math.PI + cameraSweepHalfRange,
-    angle: secondCameraInitialAngle,
-    range: 185,
-    halfAngle: cameraHalfAngle,
-    phaseOffset: cameraHalfCycle +
-      (Math.PI + cameraSweepHalfRange - secondCameraInitialAngle) /
-      (cameraSweepHalfRange * 2) * cameraHalfCycle,
-    zonePassedY: 93,
-    safe: false,
-    sweepingIncreasing: false
-  }
+const gateTimings = {
+  closed: 9000,
+  opening: 3000,
+  open: 15000,
+  closing: 3000
+};
+const gateCycle = gateTimings.closed + gateTimings.opening + gateTimings.open + gateTimings.closing;
+const gates = [
+  { x: 300, y: 350, width: 300, phaseOffset: 14000, state: "CLOSED", openAmount: 0 },
+  { x: 300, y: 170, width: 300, phaseOffset: 5500, state: "CLOSED", openAmount: 0 }
 ];
-const exitDoor = { x: crossingX - 40, y: 16, width: 80, height: 54 };
+const exitDoor = { x: pathCenterX - 40, y: 16, width: 80, height: 54 };
 const keys = {};
 
 let elapsed = 0;
 let started = false;
 let paused = false;
 let completed = false;
-let passedFirstCamera = false;
-let passedSecondCamera = false;
+let passedFirstGate = false;
+let passedSecondGate = false;
 let lastFrameTime = performance.now();
 let messageUntil = 0;
 let temporaryMessage = "";
@@ -108,7 +80,7 @@ function drawRoom() {
   ctx.strokeStyle = "#7faad1";
   ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
 
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.fillStyle = "rgba(255,255,255,0.3)";
   ctx.fillRect(corridor.left, 32, corridor.right - corridor.left, canvas.height - 64);
   ctx.strokeStyle = "rgba(72, 112, 150, 0.62)";
   ctx.lineWidth = 5;
@@ -119,16 +91,16 @@ function drawRoom() {
   ctx.lineTo(corridor.right, canvas.height - 32);
   ctx.stroke();
 
-  drawZone(corridor.left, 292, corridor.right - corridor.left, 166, "#fff2ce", "ZONE 1 - CAMERA 1");
-  drawZone(corridor.left, 68, corridor.right - corridor.left, 192, "#e5f4ff", "ZONE 2 - CAMERA 2");
-  drawWaitingArea();
+  drawGateZone(corridor.left, 293, corridor.right - corridor.left, 165, "#fff2ce", "ZONE 1 - GATE 1");
+  drawGateZone(corridor.left, 100, corridor.right - corridor.left, 128, "#e5f4ff", "ZONE 2 - GATE 2");
+  drawWaitingZone();
   drawRoute();
   drawExit();
-  cameras.forEach(drawCamera);
+  gates.forEach(drawGate);
   drawStartMarker();
 }
 
-function drawZone(x, y, width, height, color, label) {
+function drawGateZone(x, y, width, height, color, label) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.globalAlpha = 0.38;
@@ -146,76 +118,72 @@ function drawZone(x, y, width, height, color, label) {
   ctx.restore();
 }
 
-function drawWaitingArea() {
+function drawWaitingZone() {
   ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.fillRect(corridor.left + 12, 262, corridor.right - corridor.left - 24, 28);
-  ctx.fillStyle = "#52677e";
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.fillRect(corridor.left + 12, 222, corridor.right - corridor.left - 24, 54);
+  ctx.strokeStyle = "rgba(67, 133, 101, 0.7)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(corridor.left + 16, 226, corridor.right - corridor.left - 32, 46);
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#397451";
   ctx.font = "bold 12px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("WAIT HERE FOR CAMERA 2", crossingX, 280);
+  ctx.fillText("SAFE WAITING ZONE FOR GATE 2", pathCenterX, 254);
   ctx.restore();
 }
 
 function drawRoute() {
   ctx.save();
   ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.fillRect(crossingX - 54, 32, 108, canvas.height - 64);
+  ctx.fillRect(pathCenterX - 65, 32, 130, canvas.height - 64);
   ctx.setLineDash([17, 14]);
   ctx.lineWidth = 8;
   ctx.strokeStyle = "rgba(255,255,255,0.96)";
   ctx.beginPath();
-  ctx.moveTo(crossingX, playerStart.y + player.height / 2);
-  ctx.lineTo(crossingX, exitDoor.y + exitDoor.height / 2);
+  ctx.moveTo(pathCenterX, playerStart.y + player.height / 2);
+  ctx.lineTo(pathCenterX, exitDoor.y + exitDoor.height / 2);
   ctx.stroke();
   ctx.restore();
 }
 
-function drawCamera(camera, index) {
-  const tipX = camera.x + Math.cos(camera.angle) * camera.range;
-  const tipY = camera.y + Math.sin(camera.angle) * camera.range;
-  const color = camera.safe ? "rgba(39, 169, 91, 0.2)" : "rgba(239, 76, 62, 0.3)";
+function drawGate(gate, index) {
+  const postWidth = 20;
+  const frameTop = gate.y - 36;
+  const frameBottom = gate.y + 35;
+  const shutterHeight = 16;
+  const shutterY = gate.y - gate.openAmount * 58;
+  const lightColor = gate.state === "OPEN" ? "#42c96b" :
+    (gate.state === "CLOSED" ? "#e64e4e" : "#f4b942");
 
   ctx.save();
-  ctx.fillStyle = color;
+  ctx.fillStyle = "rgba(48, 69, 89, 0.14)";
+  ctx.fillRect(gate.x - 7, gate.y - 4, gate.width + 14, 28);
+
+  roundedRect(gate.x - postWidth, frameTop, postWidth, frameBottom - frameTop, 7, "#536b82");
+  roundedRect(gate.x + gate.width, frameTop, postWidth, frameBottom - frameTop, 7, "#536b82");
+  roundedRect(gate.x - postWidth, frameTop - 8, gate.width + postWidth * 2, 14, 7, "#344b63");
+
+  ctx.fillStyle = "#243b53";
+  ctx.fillRect(gate.x + 5, gate.y - 27, gate.width - 10, 5);
+  ctx.fillRect(gate.x + 5, gate.y + 24, gate.width - 10, 5);
+
+  const shutterGradient = ctx.createLinearGradient(0, shutterY, 0, shutterY + shutterHeight);
+  shutterGradient.addColorStop(0, "#607d95");
+  shutterGradient.addColorStop(0.5, "#a9c1d3");
+  shutterGradient.addColorStop(1, "#526b82");
+  roundedRect(gate.x + 9, shutterY, gate.width - 18, shutterHeight, 5, shutterGradient);
+
+  ctx.fillStyle = lightColor;
   ctx.beginPath();
-  ctx.moveTo(camera.x, camera.y);
-  ctx.arc(camera.x, camera.y, camera.range, camera.angle - camera.halfAngle, camera.angle + camera.halfAngle);
-  ctx.closePath();
+  ctx.arc(gate.x + gate.width / 2, frameTop - 1, 7, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = camera.safe ? "rgba(35, 150, 81, 0.75)" : "rgba(202, 53, 48, 0.85)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(camera.x, camera.y);
-  ctx.lineTo(tipX, tipY);
-  ctx.stroke();
-
-  ctx.fillStyle = "#536b82";
-  ctx.beginPath();
-  ctx.arc(camera.x, camera.y, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.translate(camera.x, camera.y);
-  ctx.rotate(camera.angle);
-  ctx.shadowColor = "rgba(35, 57, 78, 0.3)";
-  ctx.shadowBlur = 9;
-  roundedRect(-24, -15, 48, 30, 8, "#344b63");
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "#9be7f3";
-  ctx.beginPath();
-  ctx.arc(15, 0, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#20384e";
-  ctx.beginPath();
-  ctx.arc(17, 0, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
   ctx.fillStyle = "#243b53";
   ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText(`CAMERA ${index + 1}`, camera.x, camera.y - 28);
+  ctx.fillText(`GATE ${index + 1}`, gate.x + gate.width / 2, frameTop - 13);
   ctx.restore();
 }
 
@@ -240,7 +208,7 @@ function drawStartMarker() {
   ctx.fillStyle = "#42678e";
   ctx.font = "bold 15px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("START", crossingX, playerStart.y + player.height + 20);
+  ctx.fillText("START", pathCenterX, playerStart.y + player.height + 20);
   ctx.restore();
 }
 
@@ -281,69 +249,44 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function normalizedAngleDifference(angleA, angleB) {
-  return Math.atan2(Math.sin(angleA - angleB), Math.cos(angleA - angleB));
-}
+function updateGate(gate, index) {
+  const phase = (elapsed + gate.phaseOffset) % gateCycle;
+  let countdown;
 
-function pointInCameraView(camera) {
-  const playerX = player.x + player.width / 2;
-  const playerY = player.y + player.height / 2;
-  const dx = playerX - camera.x;
-  const dy = playerY - camera.y;
-  if (Math.hypot(dx, dy) > camera.range) return false;
-  return Math.abs(normalizedAngleDifference(Math.atan2(dy, dx), camera.angle)) <= camera.halfAngle;
-}
-
-function cameraSafeChangeCountdown(camera, angularSpeed, safeLow, safeHigh) {
-  let time;
-  if (camera.sweepingIncreasing) {
-    if (camera.safe && camera.angle < safeLow) {
-      time = (safeLow - camera.angle) / angularSpeed;
-    } else if (!camera.safe) {
-      time = (safeHigh - camera.angle) / angularSpeed;
-    } else {
-      time = (camera.maxAngle - camera.angle + camera.maxAngle - safeHigh) / angularSpeed;
-    }
-  } else if (camera.safe && camera.angle > safeHigh) {
-    time = (camera.angle - safeHigh) / angularSpeed;
-  } else if (!camera.safe) {
-    time = (camera.angle - safeLow) / angularSpeed;
+  if (phase < gateTimings.closed) {
+    gate.state = "CLOSED";
+    gate.openAmount = 0;
+    countdown = gateTimings.closed - phase;
+    gate.countdownLabel = `Opens in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
+  } else if (phase < gateTimings.closed + gateTimings.opening) {
+    gate.state = "OPENING";
+    const progress = (phase - gateTimings.closed) / gateTimings.opening;
+    gate.openAmount = progress * progress * (3 - 2 * progress);
+    countdown = gateTimings.closed + gateTimings.opening - phase;
+    gate.countdownLabel = `Open in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
+  } else if (phase < gateTimings.closed + gateTimings.opening + gateTimings.open) {
+    gate.state = "OPEN";
+    gate.openAmount = 1;
+    countdown = gateTimings.closed + gateTimings.opening + gateTimings.open - phase;
+    gate.countdownLabel = `Closes in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
   } else {
-    time = (camera.angle - camera.minAngle + safeLow - camera.minAngle) / angularSpeed;
+    gate.state = "CLOSING";
+    const closingProgress = (phase - gateTimings.closed - gateTimings.opening - gateTimings.open) / gateTimings.closing;
+    gate.openAmount = 1 - closingProgress * closingProgress * (3 - 2 * closingProgress);
+    countdown = gateCycle - phase;
+    gate.countdownLabel = `Closed in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
   }
-  return Math.max(1, Math.ceil(time / 1000));
+
+  const status = gateStatuses[index];
+  status.container.classList.toggle("safe", gate.state === "OPEN");
+  status.container.classList.toggle("danger", gate.state === "CLOSED");
+  status.container.classList.toggle("ready", gate.state === "OPENING" || gate.state === "CLOSING");
+  status.state.textContent = gate.state;
+  status.countdown.textContent = gate.countdownLabel;
 }
 
-function updateCamera(camera, index) {
-  const cyclePosition = (elapsed + camera.phaseOffset) % cameraCycle;
-  camera.sweepingIncreasing = cyclePosition < cameraHalfCycle;
-  const progress = camera.sweepingIncreasing
-    ? cyclePosition / cameraHalfCycle
-    : (cyclePosition - cameraHalfCycle) / cameraHalfCycle;
-  const range = camera.maxAngle - camera.minAngle;
-  const angularSpeed = range / cameraHalfCycle;
-  camera.angle = camera.sweepingIncreasing
-    ? camera.minAngle + progress * range
-    : camera.maxAngle - progress * range;
-
-  const safeLow = camera.targetAngle - camera.halfAngle;
-  const safeHigh = camera.targetAngle + camera.halfAngle;
-  camera.safe = camera.angle < safeLow || camera.angle > safeHigh;
-  camera.secondsToChange = cameraSafeChangeCountdown(camera, angularSpeed, safeLow, safeHigh);
-
-  const status = cameraStatuses[index];
-  status.container.classList.toggle("safe", camera.safe);
-  status.container.classList.toggle("danger", !camera.safe);
-  status.container.classList.remove("ready");
-  status.state.textContent = camera.safe ? "SAFE" : "DANGER";
-  status.direction.textContent = camera.sweepingIncreasing ? "SWEEPING DOWN" : "SWEEPING UP";
-  status.countdown.textContent = camera.safe
-    ? `Danger in ${camera.secondsToChange}s`
-    : `Safe in ${camera.secondsToChange}s`;
-}
-
-function updateCycles() {
-  cameras.forEach(updateCamera);
+function updateGates() {
+  gates.forEach(updateGate);
 }
 
 function setTemporaryMessage(message) {
@@ -351,12 +294,19 @@ function setTemporaryMessage(message) {
   messageUntil = performance.now() + 2000;
 }
 
-function resetPlayer(message) {
-  player.x = playerStart.x;
-  player.y = playerStart.y;
-  passedFirstCamera = false;
-  passedSecondCamera = false;
-  setTemporaryMessage(message);
+function resetAtGate(index) {
+  if (index === 0) {
+    player.x = playerStart.x;
+    player.y = playerStart.y;
+    passedFirstGate = false;
+    passedSecondGate = false;
+    setTemporaryMessage("Gate 1 was closed. Wait for OPEN and try again!");
+  } else {
+    player.x = playerStart.x;
+    player.y = gates[1].y + 42;
+    passedSecondGate = false;
+    setTemporaryMessage("Gate 2 was closed. Wait in the safe zone and try again!");
+  }
   clearKeys();
 }
 
@@ -374,31 +324,33 @@ function updatePlayer(deltaScale) {
     dy *= Math.SQRT1_2;
   }
 
-  const minPlayerX = crossingX - routeHalfWidth - player.width / 2;
-  const maxPlayerX = crossingX + routeHalfWidth - player.width / 2;
+  const minPlayerX = pathCenterX - pathHalfWidth - player.width / 2;
+  const maxPlayerX = pathCenterX + pathHalfWidth - player.width / 2;
   player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
   player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
 
-  for (let index = 0; index < cameras.length; index += 1) {
-    if (pointInCameraView(cameras[index])) {
-      resetPlayer(`Camera ${index + 1} spotted you. Wait for SAFE and try again!`);
+  for (let index = 0; index < gates.length; index += 1) {
+    const gate = gates[index];
+    const barrier = { x: gate.x, y: gate.y - 10, width: gate.width, height: 20 };
+    if (gate.state !== "OPEN" && spriteCollision(player, barrier)) {
+      resetAtGate(index);
       return;
     }
   }
 
   const playerCenterY = player.y + player.height / 2;
-  if (playerCenterY < cameras[0].zonePassedY) passedFirstCamera = true;
-  if (passedFirstCamera && playerCenterY < cameras[1].zonePassedY) {
-    passedSecondCamera = true;
+  if (playerCenterY < gates[0].y - 36) passedFirstGate = true;
+  if (passedFirstGate && playerCenterY < gates[1].y - 36) {
+    passedSecondGate = true;
   }
 
   if (spriteCollision(player, exitDoor)) {
-    if (passedFirstCamera && passedSecondCamera) {
+    if (passedFirstGate && passedSecondGate) {
       completed = true;
       winMessage.classList.add("visible");
       clearKeys();
     } else {
-      resetPlayer("Wait for each camera to look away before passing its zone.");
+      resetAtGate(passedFirstGate ? 1 : 0);
     }
   }
 }
@@ -423,7 +375,7 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
-    updateCycles();
+    updateGates();
     updatePlayer(deltaScale);
   }
 
@@ -447,36 +399,34 @@ function togglePause() {
   clearKeys();
 }
 
+function setGateReadyStatus(index) {
+  const status = gateStatuses[index];
+  status.container.classList.remove("safe", "danger");
+  status.container.classList.add("ready");
+  status.state.textContent = "READY";
+  status.countdown.textContent = "Start when ready";
+}
+
 function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
-  cameras[0].angle = cameras[0].maxAngle;
-  cameras[1].angle = secondCameraInitialAngle;
   started = false;
   paused = false;
   completed = false;
-  passedFirstCamera = false;
-  passedSecondCamera = false;
+  passedFirstGate = false;
+  passedSecondGate = false;
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  cameras.forEach((camera, index) => {
-    camera.safe = index === 0;
-    cameraStatusReset(index);
+  gates.forEach((gate, index) => {
+    gate.openAmount = 0;
+    gate.state = "CLOSED";
+    setGateReadyStatus(index);
   });
   clearKeys();
-}
-
-function cameraStatusReset(index) {
-  const status = cameraStatuses[index];
-  status.container.classList.remove("safe", "danger");
-  status.container.classList.add("ready");
-  status.state.textContent = "READY";
-  status.direction.textContent = "Start when ready";
-  status.countdown.textContent = "Start when ready";
 }
 
 function startGame() {
@@ -485,7 +435,7 @@ function startGame() {
   lastFrameTime = performance.now();
   startMessage.classList.remove("visible");
   clearKeys();
-  updateCycles();
+  updateGates();
 }
 
 window.addEventListener("keydown", (event) => {
@@ -534,5 +484,5 @@ hintButton.addEventListener("click", () => {
   hintButton.textContent = showing ? "Hide Hint" : "Hint";
 });
 
-cameras.forEach((_, index) => cameraStatusReset(index));
+gateStatuses.forEach((_, index) => setGateReadyStatus(index));
 requestAnimationFrame(gameLoop);

@@ -3,33 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Cycle Escape - Phase 14: Double Camera</title>
+  <title>Security Cycle Escape - Phase 15: Timed Gates</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="game-shell">
     <header class="game-header">
       <h1>Security Cycle Escape</h1>
-      <p>Phase 14 – Double Camera</p>
+      <p>Phase 15 – Timed Gates</p>
     </header>
 
-    <p id="instruction" class="instruction">Move through Camera 1, then Camera 2. Cross each zone only when its status says SAFE.</p>
+    <p id="instruction" class="instruction">Pass through Gate 1, wait in the middle zone, then cross Gate 2 while each says OPEN.</p>
 
     <div class="game-tools" aria-label="Game controls">
-      <div class="obstacle-statuses" aria-label="Security camera status">
-        <div id="cameraOneStatus" class="obstacle-status ready" role="status" aria-live="polite">
+      <div class="obstacle-statuses" aria-label="Automatic gate status">
+        <div id="gateOneStatus" class="obstacle-status ready" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
-          <span>CAMERA 1</span>
-          <strong id="cameraOneState">READY</strong>
-          <span id="cameraOneDirection">Start when ready</span>
-          <span id="cameraOneCountdown">Start when ready</span>
+          <span>GATE 1</span>
+          <strong id="gateOneState">READY</strong>
+          <span id="gateOneCountdown">Start when ready</span>
         </div>
-        <div id="cameraTwoStatus" class="obstacle-status ready" role="status" aria-live="polite">
+        <div id="gateTwoStatus" class="obstacle-status ready" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
-          <span>CAMERA 2</span>
-          <strong id="cameraTwoState">READY</strong>
-          <span id="cameraTwoDirection">Start when ready</span>
-          <span id="cameraTwoCountdown">Start when ready</span>
+          <span>GATE 2</span>
+          <strong id="gateTwoState">READY</strong>
+          <span id="gateTwoCountdown">Start when ready</span>
         </div>
       </div>
       <div class="utility-buttons">
@@ -38,23 +36,23 @@
         <button id="restartButton" class="utility-button" type="button">Restart</button>
       </div>
     </div>
-    <p id="hintText" class="hint-text" hidden>Watch each camera's indicator and countdown. Wait for Camera 1 to say SAFE, pass its viewing area, then do the same for Camera 2. The cones show where each camera can see; a spot sends you back to START.</p>
+    <p id="hintText" class="hint-text" hidden>Watch both gate countdowns. Cross Gate 1 only when it says OPEN, then wait in the marked middle zone until Gate 2 is OPEN. A closed gate sends you back to the start of that section.</p>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 14 corridor with two slowly rotating security cameras and visible viewing cones"></canvas>
+      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 15 corridor with two automatic security gates and visible open and closed states"></canvas>
 
       <div id="startMessage" class="start-message visible" role="dialog" aria-labelledby="startTitle" aria-describedby="startInstructions">
         <div class="start-card">
-          <div class="start-icon" aria-hidden="true">📹</div>
-          <h2 id="startTitle">Double Camera</h2>
-          <p id="startInstructions">Use the arrow keys or WASD to follow the center path. Wait for Camera 1 to show SAFE and move past its cone. Then wait for Camera 2 to show SAFE and pass its cone to reach the exit. Both cameras rotate slowly in predictable cycles.</p>
+          <div class="start-icon" aria-hidden="true">🚧</div>
+          <h2 id="startTitle">Timed Gates</h2>
+          <p id="startInstructions">Use the arrow keys or WASD to follow the wide path. Cross Gate 1 when it is OPEN, wait in the safe middle zone, then cross Gate 2 while it is OPEN to reach the exit. The gates cycle slowly and predictably.</p>
           <button id="startButton" type="button">Start</button>
         </div>
       </div>
 
       <div id="winMessage" class="win-message" role="status" aria-live="polite">
         <div class="celebration">⭐ 🎉 ⭐</div>
-        <h2>Both cameras cleared!</h2>
+        <h2>Both gates cleared!</h2>
         <button id="playAgainButton" type="button">Play Again</button>
       </div>
     </div>
