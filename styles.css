@@ -57,13 +57,13 @@ body {
   margin: 3px auto 7px;
 }
 
-.laser-statuses {
+.obstacle-statuses {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
 
-.laser-status {
+.obstacle-status {
   min-height: 40px;
   display: inline-flex;
   align-items: center;
@@ -76,22 +76,22 @@ body {
   box-shadow: 0 4px 12px rgba(64, 112, 161, 0.12);
 }
 
-.laser-status.danger {
+.obstacle-status.danger {
   color: #b42323;
   background: #ffe4e1;
 }
 
-.laser-status.safe {
+.obstacle-status.safe {
   color: #16783b;
   background: #dff8e7;
 }
 
-.laser-status.ready {
+.obstacle-status.ready {
   color: #8a6500;
   background: #fff3cc;
 }
 
-.laser-status strong {
+.obstacle-status strong {
   font-size: 0.84rem;
 }
 
@@ -104,8 +104,8 @@ body {
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.75);
 }
 
-#laserOneCountdown,
-#laserTwoCountdown {
+#cameraDirection,
+#doorCountdown {
   padding-left: 7px;
   border-left: 1px solid currentColor;
   font-weight: 700;
@@ -317,10 +317,10 @@ canvas {
   .game-tools {
     flex-direction: column;
   }
-  .laser-statuses {
+  .obstacle-statuses {
     justify-content: center;
   }
-  .laser-status {
+  .obstacle-status {
     min-height: 36px;
     font-size: 0.8rem;
   }

@@ -3,31 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Cycle Escape - Phase 6: Double Laser</title>
+  <title>Security Cycle Escape - Phase 7: Camera and Door</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="game-shell">
     <header class="game-header">
       <h1>Security Cycle Escape</h1>
-      <p>Phase 6 – Double Laser</p>
+      <p>Phase 7 – Camera and Door</p>
     </header>
 
-    <p id="instruction" class="instruction">Watch both laser indicators. When both are SAFE, cross both beams and reach the green exit.</p>
+    <p id="instruction" class="instruction">Pass the camera while it looks away, then cross the door when it opens.</p>
 
     <div class="game-tools" aria-label="Game controls">
-      <div class="laser-statuses" aria-label="Laser status">
-        <div id="laserOneStatus" class="laser-status ready" role="status" aria-live="polite">
+      <div class="obstacle-statuses" aria-label="Obstacle status">
+        <div id="cameraStatus" class="obstacle-status ready" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
-          <span>LASER 1</span>
-          <strong id="laserOneState">READY</strong>
-          <span id="laserOneCountdown">Start when ready</span>
+          <span>CAMERA</span>
+          <strong id="cameraState">READY</strong>
+          <span id="cameraDirection">Direction: —</span>
         </div>
-        <div id="laserTwoStatus" class="laser-status ready" role="status" aria-live="polite">
+        <div id="doorStatus" class="obstacle-status ready" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
-          <span>LASER 2</span>
-          <strong id="laserTwoState">READY</strong>
-          <span id="laserTwoCountdown">Start when ready</span>
+          <span>SECURITY DOOR</span>
+          <strong id="doorState">READY</strong>
+          <span id="doorCountdown">Start when ready</span>
         </div>
       </div>
       <div class="utility-buttons">
@@ -36,23 +36,23 @@
         <button id="restartButton" class="utility-button" type="button">Restart</button>
       </div>
     </div>
-    <p id="hintText" class="hint-text" hidden>Both lasers always change together. Their SAFE window lasts 20 seconds, so take your time and follow the dotted path. The countdown pauses when you pause the game.</p>
+    <p id="hintText" class="hint-text" hidden>Follow the dotted route: wait for the camera to point away and get past it first. Then wait for the door status to say OPEN before crossing. Both slow cycles pause with the game.</p>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 6 game room with two synchronized timed laser barriers"></canvas>
+      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 7 game room with a rotating security camera and an automatic security door"></canvas>
 
       <div id="startMessage" class="start-message visible" role="dialog" aria-labelledby="startTitle" aria-describedby="startInstructions">
         <div class="start-card">
-          <div class="start-icon" aria-hidden="true">⚡</div>
-          <h2 id="startTitle">Double Laser</h2>
-          <p id="startInstructions">Use the arrow keys or WASD to follow the dotted path. Both lasers switch together. Wait for both indicators to turn green and SAFE, then cross both barriers. The safe period is long, so there is no need to rush.</p>
+          <div class="start-icon" aria-hidden="true">📹</div>
+          <h2 id="startTitle">Camera and Door</h2>
+          <p id="startInstructions">Use the arrow keys or WASD to follow the open dotted route. First wait until the camera points away, then move past it. Next, wait for the security door to open and cross it to reach the exit. The cycles are slow and predictable.</p>
           <button id="startButton" type="button">Start</button>
         </div>
       </div>
 
       <div id="winMessage" class="win-message" role="status" aria-live="polite">
         <div class="celebration">⭐ 🎉 ⭐</div>
-        <h2>Both lasers cleared!</h2>
+        <h2>Security route cleared!</h2>
         <button id="playAgainButton" type="button">Play Again</button>
       </div>
     </div>
