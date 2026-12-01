@@ -8,39 +8,51 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const cameraStatus = document.getElementById("cameraStatus");
-const cameraState = document.getElementById("cameraState");
-const cameraDirection = document.getElementById("cameraDirection");
-const doorStatus = document.getElementById("doorStatus");
-const doorState = document.getElementById("doorState");
-const doorCountdown = document.getElementById("doorCountdown");
+const scannerStatus = document.getElementById("scannerStatus");
+const scannerState = document.getElementById("scannerState");
+const safeZoneState = document.getElementById("safeZoneState");
+const scannerCountdown = document.getElementById("scannerCountdown");
+const level2Status = document.getElementById("level2Status");
 
-const playerStart = { x: 70, y: 390 };
+const level2UnlockKey = "securityCycleLevel2Unlocked";
+const level2Unlocked = localStorage.getItem(level2UnlockKey) === "true";
+level2Status.hidden = !level2Unlocked;
+
+const crossingX = 450;
+const playerStart = { x: crossingX - 26, y: 414 };
 const player = {
   x: playerStart.x,
   y: playerStart.y,
   width: 52,
   height: 52,
-  speed: 3
+  speed: 4
 };
-const camera = { x: 365, y: 190, range: 270, halfAngle: 0.4 };
-const securityDoor = { x: 690, y: 348, width: 30, height: 122 };
-const exitDoor = { x: 800, y: 365, width: 62, height: 94 };
+const scannerMinX = 220;
+const scannerMaxX = 680;
+const scanner = {
+  x: scannerMinX,
+  beamWidth: 148,
+  beamTop: 238,
+  beamBottom: 480
+};
+const exitDoor = { x: crossingX - 38, y: 54, width: 76, height: 86 };
 const keys = {};
 
-const cameraHalfCycle = 7000;
-const cameraCycle = cameraHalfCycle * 2;
-const doorClosedDuration = 6000;
-const doorOpenDuration = 12000;
-const doorCycle = doorClosedDuration + doorOpenDuration;
+const scannerOneWayDuration = 8000;
+const scannerCycle = scannerOneWayDuration * 2;
+const scannerSpeed = (scannerMaxX - scannerMinX) / scannerOneWayDuration;
+const safeBoundary = 135;
+const safeLeftX = crossingX - safeBoundary;
+const safeRightX = crossingX + safeBoundary;
+const routeHalfWidth = 24;
 let elapsed = 0;
-let cameraAngle = 2.35;
-let cameraLookingAtPlayer = false;
-let doorOpen = false;
+let movingRight = true;
+let safeToCross = true;
+let scannerDirection = "MOVING RIGHT";
 let started = false;
 let paused = false;
 let completed = false;
-let passedCamera = false;
+let passedScanner = false;
 let lastFrameTime = performance.now();
 let messageUntil = 0;
 let temporaryMessage = "";
@@ -70,86 +82,96 @@ function drawRoom() {
   ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
 
   ctx.save();
-  ctx.setLineDash([18, 14]);
+  ctx.setLineDash([17, 14]);
   ctx.lineWidth = 10;
   ctx.strokeStyle = "rgba(255,255,255,0.9)";
   ctx.beginPath();
-  ctx.moveTo(playerStart.x + 26, playerStart.y + 26);
-  ctx.lineTo(exitDoor.x + exitDoor.width / 2, playerStart.y + 26);
+  ctx.moveTo(crossingX, playerStart.y + 26);
+  ctx.lineTo(crossingX, exitDoor.y + exitDoor.height / 2);
   ctx.stroke();
   ctx.restore();
 
-  drawCamera();
-  drawSecurityDoor();
+  drawScannerTrack();
+  drawSafeZoneMarker();
+  drawScanner();
   drawExit();
   drawStartMarker();
 }
 
-function drawCamera() {
-  const tipX = camera.x + Math.cos(cameraAngle) * camera.range;
-  const tipY = camera.y + Math.sin(cameraAngle) * camera.range;
-
+function drawScannerTrack() {
   ctx.save();
-  ctx.fillStyle = cameraLookingAtPlayer ? "rgba(239, 76, 62, 0.25)" : "rgba(255, 213, 79, 0.24)";
+  ctx.strokeStyle = "#52677e";
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(camera.x, camera.y);
-  ctx.arc(camera.x, camera.y, camera.range, cameraAngle - camera.halfAngle, cameraAngle + camera.halfAngle);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "#d18b16";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(camera.x, camera.y);
-  ctx.lineTo(tipX, tipY);
+  ctx.moveTo(scannerMinX, 220);
+  ctx.lineTo(scannerMaxX, 220);
   ctx.stroke();
 
-  ctx.shadowColor = "rgba(35, 57, 78, 0.3)";
-  ctx.shadowBlur = 10;
-  roundedRect(camera.x - 25, camera.y - 17, 50, 34, 9, "#344b63");
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "#9be7f3";
-  ctx.beginPath();
-  ctx.arc(camera.x + Math.cos(cameraAngle) * 13, camera.y + Math.sin(cameraAngle) * 13, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#20384e";
-  ctx.beginPath();
-  ctx.arc(camera.x + Math.cos(cameraAngle) * 15, camera.y + Math.sin(cameraAngle) * 15, 4, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = "#52677e";
+  for (const x of [scannerMinX, scannerMaxX]) {
+    ctx.beginPath();
+    ctx.arc(x, 220, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.fillStyle = "#344b63";
-  ctx.fillRect(camera.x - 6, camera.y - 26, 12, 9);
-  ctx.fillStyle = "#243b53";
-  ctx.font = "bold 15px Trebuchet MS";
+  ctx.font = "bold 13px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("SECURITY CAMERA", camera.x, camera.y - 37);
+  ctx.fillText("LEFT", scannerMinX, 198);
+  ctx.fillText("RIGHT", scannerMaxX, 198);
   ctx.restore();
 }
 
-function drawSecurityDoor() {
-  ctx.save();
-  ctx.fillStyle = "#536b82";
-  ctx.fillRect(securityDoor.x - 8, securityDoor.y - 8, securityDoor.width + 16, 10);
-  ctx.fillRect(securityDoor.x - 8, securityDoor.y + securityDoor.height - 2, securityDoor.width + 16, 10);
+function drawScanner() {
+  const beamX = scanner.x - scanner.beamWidth / 2;
+  const beamHeight = scanner.beamBottom - scanner.beamTop;
+  const beamGradient = ctx.createLinearGradient(beamX, 0, beamX + scanner.beamWidth, 0);
+  beamGradient.addColorStop(0, "rgba(239, 76, 62, 0.06)");
+  beamGradient.addColorStop(0.5, "rgba(239, 76, 62, 0.34)");
+  beamGradient.addColorStop(1, "rgba(239, 76, 62, 0.06)");
 
-  if (doorOpen) {
-    ctx.fillStyle = "rgba(69, 185, 110, 0.18)";
-    ctx.fillRect(securityDoor.x, securityDoor.y, securityDoor.width, securityDoor.height);
-    ctx.fillStyle = "#267848";
-    ctx.font = "bold 14px Trebuchet MS";
-    ctx.textAlign = "center";
-    ctx.fillText("OPEN", securityDoor.x + securityDoor.width / 2, securityDoor.y - 17);
-  } else {
-    roundedRect(securityDoor.x, securityDoor.y, securityDoor.width, securityDoor.height, 5, "#d94b46");
-    ctx.fillStyle = "#f58c75";
-    for (let y = securityDoor.y + 10; y < securityDoor.y + securityDoor.height; y += 22) {
-      ctx.fillRect(securityDoor.x + 4, y, securityDoor.width - 8, 5);
-    }
-  }
+  ctx.save();
+  ctx.fillStyle = beamGradient;
+  ctx.fillRect(beamX, scanner.beamTop, scanner.beamWidth, beamHeight);
+  ctx.strokeStyle = "rgba(202, 53, 48, 0.78)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(scanner.x, scanner.beamTop);
+  ctx.lineTo(scanner.x, scanner.beamBottom);
+  ctx.stroke();
+
+  ctx.shadowColor = "rgba(40, 62, 82, 0.3)";
+  ctx.shadowBlur = 10;
+  roundedRect(scanner.x - 31, 202, 62, 36, 10, "#344b63");
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffcf5a";
+  ctx.beginPath();
+  ctx.arc(scanner.x, 220, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff5d5";
+  ctx.beginPath();
+  ctx.arc(scanner.x, 220, 4, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.fillStyle = "#243b53";
+  ctx.font = "bold 14px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("FLOOR SCANNER", scanner.x, 190);
+  ctx.restore();
+}
+
+function drawSafeZoneMarker() {
+  ctx.save();
+  ctx.setLineDash([8, 8]);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = safeToCross ? "rgba(32, 153, 82, 0.9)" : "rgba(194, 66, 54, 0.7)";
+  ctx.strokeRect(crossingX - 48, scanner.beamTop + 4, 96, scanner.beamBottom - scanner.beamTop - 8);
+  ctx.setLineDash([]);
+  ctx.fillStyle = safeToCross ? "#16783b" : "#a3332d";
   ctx.font = "bold 13px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("AUTO DOOR", securityDoor.x + securityDoor.width / 2, securityDoor.y + securityDoor.height + 24);
+  ctx.fillText(safeToCross ? "SAFE CROSSING" : "WAIT", crossingX, scanner.beamTop - 10);
   ctx.restore();
 }
 
@@ -157,15 +179,15 @@ function drawExit() {
   ctx.save();
   roundedRect(exitDoor.x, exitDoor.y, exitDoor.width, exitDoor.height, 12, "#45b96e");
   ctx.fillStyle = "#82dfa1";
-  ctx.fillRect(exitDoor.x + 9, exitDoor.y + 12, exitDoor.width - 18, 12);
+  ctx.fillRect(exitDoor.x + 10, exitDoor.y + 12, exitDoor.width - 20, 12);
   ctx.fillStyle = "#fff4a3";
   ctx.beginPath();
-  ctx.arc(exitDoor.x + exitDoor.width - 16, exitDoor.y + 52, 5, 0, Math.PI * 2);
+  ctx.arc(exitDoor.x + exitDoor.width - 17, exitDoor.y + 47, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#267848";
-  ctx.font = "bold 16px Trebuchet MS";
+  ctx.font = "bold 17px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 23);
+  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 24);
   ctx.restore();
 }
 
@@ -174,7 +196,7 @@ function drawStartMarker() {
   ctx.fillStyle = "#42678e";
   ctx.font = "bold 15px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("START", playerStart.x + 26, playerStart.y + 68);
+  ctx.fillText("START", crossingX, playerStart.y + 69);
   ctx.restore();
 }
 
@@ -215,48 +237,54 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function pointInCameraView() {
-  const playerX = player.x + player.width / 2;
-  const playerY = player.y + player.height / 2;
-  const dx = playerX - camera.x;
-  const dy = playerY - camera.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance > camera.range) return false;
-
-  const targetAngle = Math.atan2(dy, dx);
-  const angleDifference = Math.atan2(
-    Math.sin(targetAngle - cameraAngle),
-    Math.cos(targetAngle - cameraAngle)
-  );
-  return Math.abs(angleDifference) <= camera.halfAngle;
+function scannerPositionAt(time) {
+  const cyclePosition = time % scannerCycle;
+  const movingRightNow = cyclePosition < scannerOneWayDuration;
+  const distance = cyclePosition < scannerOneWayDuration
+    ? cyclePosition * scannerSpeed
+    : (scannerCycle - cyclePosition) * scannerSpeed;
+  return {
+    x: scannerMinX + distance,
+    movingRight: movingRightNow
+  };
 }
 
-function updateCycles() {
-  const cameraProgress = (elapsed % cameraCycle) / cameraHalfCycle;
-  cameraAngle = cameraProgress <= 1
-    ? 2.35 - cameraProgress * 1.55
-    : 0.8 + (cameraProgress - 1) * 1.55;
+function timeUntilSafeChange(scannerX, movingRightNow, currentlySafe) {
+  let time;
+  if (movingRightNow) {
+    if (currentlySafe && scannerX <= safeLeftX) {
+      time = (safeLeftX - scannerX) / scannerSpeed;
+    } else if (!currentlySafe) {
+      time = (safeRightX - scannerX) / scannerSpeed;
+    } else {
+      time = (scannerMaxX - scannerX + scannerMaxX - safeRightX) / scannerSpeed;
+    }
+  } else if (currentlySafe && scannerX >= safeRightX) {
+    time = (scannerX - safeRightX) / scannerSpeed;
+  } else if (!currentlySafe) {
+    time = (scannerX - safeLeftX) / scannerSpeed;
+  } else {
+    time = (scannerX - scannerMinX + safeLeftX - scannerMinX) / scannerSpeed;
+  }
+  return Math.max(1, Math.ceil(time / 1000));
+}
 
-  cameraLookingAtPlayer = pointInCameraView();
-  const doorCyclePosition = elapsed % doorCycle;
-  doorOpen = doorCyclePosition >= doorClosedDuration;
-  const secondsUntilChange = doorOpen
-    ? Math.ceil((doorCycle - doorCyclePosition) / 1000)
-    : Math.ceil((doorClosedDuration - doorCyclePosition) / 1000);
+function updateScannerCycle() {
+  const position = scannerPositionAt(elapsed);
+  scanner.x = position.x;
+  movingRight = position.movingRight;
+  scannerDirection = movingRight ? "MOVING RIGHT" : "MOVING LEFT";
+  safeToCross = scanner.x <= safeLeftX || scanner.x >= safeRightX;
 
-  cameraStatus.classList.toggle("danger", cameraLookingAtPlayer);
-  cameraStatus.classList.toggle("safe", !cameraLookingAtPlayer);
-  cameraStatus.classList.remove("ready");
-  cameraState.textContent = cameraLookingAtPlayer ? "WATCHING" : "LOOKING AWAY";
-  const direction = cameraAngle > Math.PI / 2 + 0.18 ? "LEFT" : cameraAngle < Math.PI / 2 - 0.18 ? "RIGHT" : "DOWN";
-  const arrow = direction === "LEFT" ? "↙" : direction === "RIGHT" ? "↘" : "↓";
-  cameraDirection.textContent = `Direction: ${direction} ${arrow}`;
-
-  doorStatus.classList.toggle("safe", doorOpen);
-  doorStatus.classList.toggle("danger", !doorOpen);
-  doorStatus.classList.remove("ready");
-  doorState.textContent = doorOpen ? "OPEN" : "CLOSED";
-  doorCountdown.textContent = `${doorOpen ? "Closes" : "Opens"} in ${secondsUntilChange}s`;
+  const secondsUntilChange = timeUntilSafeChange(scanner.x, movingRight, safeToCross);
+  scannerStatus.classList.toggle("safe", safeToCross);
+  scannerStatus.classList.toggle("danger", !safeToCross);
+  scannerStatus.classList.remove("ready");
+  scannerState.textContent = scannerDirection;
+  safeZoneState.textContent = safeToCross ? "SAFE ZONE: CLEAR" : "SAFE ZONE: WAIT";
+  scannerCountdown.textContent = safeToCross
+    ? `Safe window ends in ${secondsUntilChange}s`
+    : `Safe window in ${secondsUntilChange}s`;
 }
 
 function setTemporaryMessage(message) {
@@ -267,7 +295,7 @@ function setTemporaryMessage(message) {
 function resetPlayer(message) {
   player.x = playerStart.x;
   player.y = playerStart.y;
-  passedCamera = false;
+  passedScanner = false;
   setTemporaryMessage(message);
 }
 
@@ -285,26 +313,32 @@ function updatePlayer(deltaScale) {
     dy *= Math.SQRT1_2;
   }
 
-  player.x = Math.max(28, Math.min(canvas.width - player.width - 28, player.x + dx * player.speed * deltaScale));
+  const minPlayerX = crossingX - routeHalfWidth - player.width / 2;
+  const maxPlayerX = crossingX + routeHalfWidth - player.width / 2;
+  player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
   player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
 
-  if (cameraLookingAtPlayer && pointInCameraView()) {
-    resetPlayer("The camera spotted you! Wait until it looks away, then try again.");
+  const scanBeam = {
+    x: scanner.x - scanner.beamWidth / 2,
+    y: scanner.beamTop,
+    width: scanner.beamWidth,
+    height: scanner.beamBottom - scanner.beamTop
+  };
+  if (spriteCollision(player, scanBeam)) {
+    resetPlayer("The scanner caught you! Wait until the safe zone is clear, then cross.");
     return;
   }
-  if (player.x > camera.x + 100) passedCamera = true;
 
-  if (!doorOpen && spriteCollision(player, securityDoor)) {
-    resetPlayer("The door is closed! Wait for it to open before crossing.");
-    return;
-  }
+  if (player.y + player.height < scanner.beamTop) passedScanner = true;
   if (spriteCollision(player, exitDoor)) {
-    if (passedCamera) {
+    if (passedScanner) {
       completed = true;
+      localStorage.setItem(level2UnlockKey, "true");
+      level2Status.hidden = false;
       winMessage.classList.add("visible");
       Object.keys(keys).forEach((code) => { keys[code] = false; });
     } else {
-      resetPlayer("Pass the camera first, then head for the open door.");
+      resetPlayer("Cross the scanner lane safely before heading to the exit.");
     }
   }
 }
@@ -329,7 +363,7 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
-    updateCycles();
+    updateScannerCycle();
     updatePlayer(deltaScale);
   }
 
@@ -357,37 +391,34 @@ function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
-  cameraAngle = 2.35;
-  cameraLookingAtPlayer = false;
-  doorOpen = false;
+  scanner.x = scannerMinX;
+  movingRight = true;
+  safeToCross = true;
+  scannerDirection = "MOVING RIGHT";
   started = false;
   paused = false;
   completed = false;
-  passedCamera = false;
+  passedScanner = false;
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  cameraStatus.classList.remove("safe", "danger");
-  cameraStatus.classList.add("ready");
-  cameraState.textContent = "READY";
-  cameraDirection.textContent = "Direction: —";
-  doorStatus.classList.remove("safe", "danger");
-  doorStatus.classList.add("ready");
-  doorState.textContent = "READY";
-  doorCountdown.textContent = "Start when ready";
+  scannerStatus.classList.remove("safe", "danger");
+  scannerStatus.classList.add("ready");
+  scannerState.textContent = "READY";
+  safeZoneState.textContent = "SAFE ZONE: WAIT";
+  scannerCountdown.textContent = "Start when ready";
   clearKeys();
 }
 
 function startGame() {
   if (started) return;
   started = true;
-  const now = performance.now();
-  lastFrameTime = now;
+  lastFrameTime = performance.now();
   startMessage.classList.remove("visible");
   clearKeys();
-  updateCycles();
+  updateScannerCycle();
 }
 
 window.addEventListener("keydown", (event) => {

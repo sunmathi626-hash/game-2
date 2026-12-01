@@ -36,6 +36,20 @@ body {
   font-weight: 700;
 }
 
+.level-unlock {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #dff8e7;
+  color: #16783b;
+  font-weight: 900;
+}
+
+.level-unlock[hidden] {
+  display: none;
+}
+
 .instruction {
   margin: 6px 0;
   padding: 7px 12px;
@@ -246,6 +260,13 @@ canvas {
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
 }
 
+.win-message p {
+  margin: 0 0 18px;
+  color: #e4ffe9;
+  font-size: clamp(1.1rem, 3vw, 1.6rem);
+  font-weight: 900;
+}
+
 .celebration {
   font-size: clamp(2rem, 6vw, 4rem);
   animation: bounce 0.7s ease-in-out infinite alternate;
@@ -318,9 +339,13 @@ canvas {
     flex-direction: column;
   }
   .obstacle-statuses {
+    width: 100%;
     justify-content: center;
   }
   .obstacle-status {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
     min-height: 36px;
     font-size: 0.8rem;
   }
