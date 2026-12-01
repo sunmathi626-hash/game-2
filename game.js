@@ -8,50 +8,48 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const gateStatuses = [
-  {
-    container: document.getElementById("gateOneStatus"),
-    state: document.getElementById("gateOneState"),
-    countdown: document.getElementById("gateOneCountdown")
-  },
-  {
-    container: document.getElementById("gateTwoStatus"),
-    state: document.getElementById("gateTwoState"),
-    countdown: document.getElementById("gateTwoCountdown")
-  }
-];
+const sensorStatus = document.getElementById("sensorStatus");
+const sensorState = document.getElementById("sensorState");
+const sensorCountdown = document.getElementById("sensorCountdown");
 
-const corridor = { left: 220, right: 680 };
-const pathCenterX = 450;
-const pathHalfWidth = 28;
-const playerStart = { x: pathCenterX - 26, y: 414 };
+const grid = {
+  x: 244,
+  y: 88,
+  columns: 5,
+  rows: 6,
+  tileWidth: 76,
+  tileHeight: 48,
+  gapX: 8,
+  gapY: 7
+};
+grid.width = grid.columns * grid.tileWidth + (grid.columns - 1) * grid.gapX;
+grid.height = grid.rows * grid.tileHeight + (grid.rows - 1) * grid.gapY;
+grid.columnPitch = grid.tileWidth + grid.gapX;
+grid.rowPitch = grid.tileHeight + grid.gapY;
+
+const pathColumnByRow = [2, 2, 2, 2, 2, 2];
+const stepDuration = 7000;
+const pathCenterX = grid.x + 2 * grid.columnPitch + grid.tileWidth / 2;
+const playerStart = {
+  x: pathCenterX - 17,
+  y: grid.y + (grid.rows - 1) * grid.rowPitch + grid.tileHeight / 2 - 19
+};
 const player = {
   x: playerStart.x,
   y: playerStart.y,
-  width: 52,
-  height: 52,
+  width: 34,
+  height: 38,
   speed: 3.5
 };
-const gateTimings = {
-  closed: 9000,
-  opening: 3000,
-  open: 15000,
-  closing: 3000
-};
-const gateCycle = gateTimings.closed + gateTimings.opening + gateTimings.open + gateTimings.closing;
-const gates = [
-  { x: 300, y: 350, width: 300, phaseOffset: 14000, state: "CLOSED", openAmount: 0 },
-  { x: 300, y: 170, width: 300, phaseOffset: 5500, state: "CLOSED", openAmount: 0 }
-];
-const exitDoor = { x: pathCenterX - 40, y: 16, width: 80, height: 54 };
+const exitDoor = { x: pathCenterX - 42, y: 18, width: 84, height: 50 };
 const keys = {};
 
 let elapsed = 0;
+let sequenceStep = 0;
 let started = false;
 let paused = false;
 let completed = false;
-let passedFirstGate = false;
-let passedSecondGate = false;
+let reachedTopTile = false;
 let lastFrameTime = performance.now();
 let messageUntil = 0;
 let temporaryMessage = "";
@@ -61,6 +59,31 @@ function roundedRect(x, y, width, height, radius, fill) {
   ctx.roundRect(x, y, width, height, radius);
   ctx.fillStyle = fill;
   ctx.fill();
+}
+
+function currentSafeRow() {
+  return grid.rows - 1 - sequenceStep;
+}
+
+function isSafeTile(row, column) {
+  const activeRow = currentSafeRow();
+  const isCurrentTile = row === activeRow;
+  const isNextTile = activeRow > 0 && row === activeRow - 1;
+  return column === pathColumnByRow[row] && (isCurrentTile || isNextTile);
+}
+
+function isNextSafeTile(row, column) {
+  const activeRow = currentSafeRow();
+  return activeRow > 0 && row === activeRow - 1 && column === pathColumnByRow[row];
+}
+
+function tileRect(row, column) {
+  return {
+    x: grid.x + column * grid.columnPitch,
+    y: grid.y + row * grid.rowPitch,
+    width: grid.tileWidth,
+    height: grid.tileHeight
+  };
 }
 
 function drawRoom() {
@@ -80,135 +103,102 @@ function drawRoom() {
   ctx.strokeStyle = "#7faad1";
   ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
 
-  ctx.fillStyle = "rgba(255,255,255,0.3)";
-  ctx.fillRect(corridor.left, 32, corridor.right - corridor.left, canvas.height - 64);
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.fillRect(210, 54, 480, 420);
   ctx.strokeStyle = "rgba(72, 112, 150, 0.62)";
   ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(corridor.left, 32);
-  ctx.lineTo(corridor.left, canvas.height - 32);
-  ctx.moveTo(corridor.right, 32);
-  ctx.lineTo(corridor.right, canvas.height - 32);
-  ctx.stroke();
+  ctx.strokeRect(210, 54, 480, 420);
 
-  drawGateZone(corridor.left, 293, corridor.right - corridor.left, 165, "#fff2ce", "ZONE 1 - GATE 1");
-  drawGateZone(corridor.left, 100, corridor.right - corridor.left, 128, "#e5f4ff", "ZONE 2 - GATE 2");
-  drawWaitingZone();
-  drawRoute();
   drawExit();
-  gates.forEach(drawGate);
+  drawFloorLabel();
+  drawSensorTiles();
   drawStartMarker();
-}
-
-function drawGateZone(x, y, width, height, color, label) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.38;
-  ctx.fillRect(x, y, width, height);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = "rgba(76, 106, 136, 0.3)";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([9, 8]);
-  ctx.strokeRect(x + 5, y + 5, width - 10, height - 10);
-  ctx.setLineDash([]);
-  ctx.fillStyle = "#4d6380";
-  ctx.font = "bold 13px Trebuchet MS";
-  ctx.textAlign = "left";
-  ctx.fillText(label, x + 12, y + 22);
-  ctx.restore();
-}
-
-function drawWaitingZone() {
-  ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.72)";
-  ctx.fillRect(corridor.left + 12, 222, corridor.right - corridor.left - 24, 54);
-  ctx.strokeStyle = "rgba(67, 133, 101, 0.7)";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([8, 6]);
-  ctx.strokeRect(corridor.left + 16, 226, corridor.right - corridor.left - 32, 46);
-  ctx.setLineDash([]);
-  ctx.fillStyle = "#397451";
-  ctx.font = "bold 12px Trebuchet MS";
-  ctx.textAlign = "center";
-  ctx.fillText("SAFE WAITING ZONE FOR GATE 2", pathCenterX, 254);
-  ctx.restore();
-}
-
-function drawRoute() {
-  ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.fillRect(pathCenterX - 65, 32, 130, canvas.height - 64);
-  ctx.setLineDash([17, 14]);
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = "rgba(255,255,255,0.96)";
-  ctx.beginPath();
-  ctx.moveTo(pathCenterX, playerStart.y + player.height / 2);
-  ctx.lineTo(pathCenterX, exitDoor.y + exitDoor.height / 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawGate(gate, index) {
-  const postWidth = 20;
-  const frameTop = gate.y - 36;
-  const frameBottom = gate.y + 35;
-  const shutterHeight = 16;
-  const shutterY = gate.y - gate.openAmount * 58;
-  const lightColor = gate.state === "OPEN" ? "#42c96b" :
-    (gate.state === "CLOSED" ? "#e64e4e" : "#f4b942");
-
-  ctx.save();
-  ctx.fillStyle = "rgba(48, 69, 89, 0.14)";
-  ctx.fillRect(gate.x - 7, gate.y - 4, gate.width + 14, 28);
-
-  roundedRect(gate.x - postWidth, frameTop, postWidth, frameBottom - frameTop, 7, "#536b82");
-  roundedRect(gate.x + gate.width, frameTop, postWidth, frameBottom - frameTop, 7, "#536b82");
-  roundedRect(gate.x - postWidth, frameTop - 8, gate.width + postWidth * 2, 14, 7, "#344b63");
-
-  ctx.fillStyle = "#243b53";
-  ctx.fillRect(gate.x + 5, gate.y - 27, gate.width - 10, 5);
-  ctx.fillRect(gate.x + 5, gate.y + 24, gate.width - 10, 5);
-
-  const shutterGradient = ctx.createLinearGradient(0, shutterY, 0, shutterY + shutterHeight);
-  shutterGradient.addColorStop(0, "#607d95");
-  shutterGradient.addColorStop(0.5, "#a9c1d3");
-  shutterGradient.addColorStop(1, "#526b82");
-  roundedRect(gate.x + 9, shutterY, gate.width - 18, shutterHeight, 5, shutterGradient);
-
-  ctx.fillStyle = lightColor;
-  ctx.beginPath();
-  ctx.arc(gate.x + gate.width / 2, frameTop - 1, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#243b53";
-  ctx.font = "bold 14px Trebuchet MS";
-  ctx.textAlign = "center";
-  ctx.fillText(`GATE ${index + 1}`, gate.x + gate.width / 2, frameTop - 13);
-  ctx.restore();
 }
 
 function drawExit() {
   ctx.save();
   roundedRect(exitDoor.x, exitDoor.y, exitDoor.width, exitDoor.height, 12, "#45b96e");
   ctx.fillStyle = "#82dfa1";
-  ctx.fillRect(exitDoor.x + 10, exitDoor.y + 10, exitDoor.width - 20, 10);
+  ctx.fillRect(exitDoor.x + 10, exitDoor.y + 9, exitDoor.width - 20, 9);
   ctx.fillStyle = "#fff4a3";
   ctx.beginPath();
-  ctx.arc(exitDoor.x + exitDoor.width - 17, exitDoor.y + 34, 5, 0, Math.PI * 2);
+  ctx.arc(exitDoor.x + exitDoor.width - 16, exitDoor.y + 32, 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#267848";
-  ctx.font = "bold 15px Trebuchet MS";
+  ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 21);
+  ctx.fillText("EXIT", pathCenterX, exitDoor.y + exitDoor.height + 16);
   ctx.restore();
+}
+
+function drawFloorLabel() {
+  ctx.save();
+  ctx.fillStyle = "#52677e";
+  ctx.font = "bold 13px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("SAFE ROUTE MOVES UP ONE ROW AT A TIME", canvas.width / 2, 78);
+  ctx.restore();
+}
+
+function drawSensorTiles() {
+  const now = performance.now();
+  const activeRow = currentSafeRow();
+  const pulse = (Math.sin(now / 310) + 1) / 2;
+  const dangerPulse = (Math.sin(now / 720) + 1) / 2;
+
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      const rect = tileRect(row, column);
+      const safe = isSafeTile(row, column);
+      const next = isNextSafeTile(row, column);
+      const justChangedToDanger = sequenceStep > 0 && row === activeRow + 1;
+
+      ctx.save();
+      if (safe && next) {
+        ctx.shadowColor = "rgba(48, 177, 108, 0.72)";
+        ctx.shadowBlur = 9 + pulse * 8;
+        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, "#d5ff9b");
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 3 + pulse * 1.4;
+        ctx.strokeStyle = "#319b62";
+        ctx.stroke();
+        ctx.fillStyle = "#245c3e";
+        ctx.font = "bold 11px Trebuchet MS";
+        ctx.textAlign = "center";
+        ctx.fillText("NEXT ↑", rect.x + rect.width / 2, rect.y + 29);
+      } else if (safe) {
+        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, "#bcebc9");
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#5ba875";
+        ctx.stroke();
+        ctx.fillStyle = "#286441";
+        ctx.font = "bold 11px Trebuchet MS";
+        ctx.textAlign = "center";
+        ctx.fillText("SAFE", rect.x + rect.width / 2, rect.y + 29);
+      } else {
+        const red = justChangedToDanger
+          ? `rgb(255, ${Math.round(147 + dangerPulse * 47)}, ${Math.round(139 + dangerPulse * 42)})`
+          : "#ffd8d4";
+        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, red);
+        ctx.lineWidth = justChangedToDanger ? 2.5 : 1.5;
+        ctx.strokeStyle = justChangedToDanger ? "#cf5550" : "#dfaaa5";
+        ctx.stroke();
+        ctx.fillStyle = "#8b3735";
+        ctx.font = "bold 10px Trebuchet MS";
+        ctx.textAlign = "center";
+        ctx.fillText("DANGER", rect.x + rect.width / 2, rect.y + 29);
+      }
+      ctx.restore();
+    }
+  }
 }
 
 function drawStartMarker() {
   ctx.save();
   ctx.fillStyle = "#42678e";
-  ctx.font = "bold 15px Trebuchet MS";
+  ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("START", pathCenterX, playerStart.y + player.height + 20);
+  ctx.fillText("START", pathCenterX, grid.y + grid.height + 22);
   ctx.restore();
 }
 
@@ -217,27 +207,27 @@ function drawPlayer() {
   ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
   ctx.fillStyle = "rgba(67, 92, 113, 0.20)";
   ctx.beginPath();
-  ctx.ellipse(0, 29, 24, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 23, 18, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffb84d";
   ctx.beginPath();
-  ctx.arc(0, 0, 25, 0, Math.PI * 2);
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#5b3b2b";
   ctx.beginPath();
-  ctx.arc(-8, -4, 3.2, 0, Math.PI * 2);
-  ctx.arc(8, -4, 3.2, 0, Math.PI * 2);
+  ctx.arc(-6, -3, 2.4, 0, Math.PI * 2);
+  ctx.arc(6, -3, 2.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#5b3b2b";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 2, 9, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.arc(0, 2, 6, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
   ctx.fillStyle = "#4c88ca";
   ctx.beginPath();
-  ctx.moveTo(-18, -20);
-  ctx.quadraticCurveTo(0, -35, 18, -20);
-  ctx.quadraticCurveTo(0, -27, -18, -20);
+  ctx.moveTo(-13, -14);
+  ctx.quadraticCurveTo(0, -25, 13, -14);
+  ctx.quadraticCurveTo(0, -20, -13, -14);
   ctx.fill();
   ctx.restore();
 }
@@ -249,65 +239,42 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function updateGate(gate, index) {
-  const phase = (elapsed + gate.phaseOffset) % gateCycle;
-  let countdown;
+function updateSensorStatus() {
+  sequenceStep = Math.min(Math.floor(elapsed / stepDuration), grid.rows - 1);
+  const stateText = sequenceStep === grid.rows - 1
+    ? "EXIT AHEAD"
+    : `ROW ${sequenceStep + 1} OF ${grid.rows}`;
+  const countdownText = sequenceStep === grid.rows - 1
+    ? "Path stable — reach the exit"
+    : `Next shift in ${Math.max(1, Math.ceil((stepDuration - (elapsed % stepDuration)) / 1000))}s`;
 
-  if (phase < gateTimings.closed) {
-    gate.state = "CLOSED";
-    gate.openAmount = 0;
-    countdown = gateTimings.closed - phase;
-    gate.countdownLabel = `Opens in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
-  } else if (phase < gateTimings.closed + gateTimings.opening) {
-    gate.state = "OPENING";
-    const progress = (phase - gateTimings.closed) / gateTimings.opening;
-    gate.openAmount = progress * progress * (3 - 2 * progress);
-    countdown = gateTimings.closed + gateTimings.opening - phase;
-    gate.countdownLabel = `Open in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
-  } else if (phase < gateTimings.closed + gateTimings.opening + gateTimings.open) {
-    gate.state = "OPEN";
-    gate.openAmount = 1;
-    countdown = gateTimings.closed + gateTimings.opening + gateTimings.open - phase;
-    gate.countdownLabel = `Closes in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
-  } else {
-    gate.state = "CLOSING";
-    const closingProgress = (phase - gateTimings.closed - gateTimings.opening - gateTimings.open) / gateTimings.closing;
-    gate.openAmount = 1 - closingProgress * closingProgress * (3 - 2 * closingProgress);
-    countdown = gateCycle - phase;
-    gate.countdownLabel = `Closed in ${Math.max(1, Math.ceil(countdown / 1000))}s`;
-  }
-
-  const status = gateStatuses[index];
-  status.container.classList.toggle("safe", gate.state === "OPEN");
-  status.container.classList.toggle("danger", gate.state === "CLOSED");
-  status.container.classList.toggle("ready", gate.state === "OPENING" || gate.state === "CLOSING");
-  status.state.textContent = gate.state;
-  status.countdown.textContent = gate.countdownLabel;
+  sensorStatus.classList.toggle("safe", started);
+  sensorStatus.classList.toggle("ready", !started);
+  if (sensorState.textContent !== stateText) sensorState.textContent = stateText;
+  if (sensorCountdown.textContent !== countdownText) sensorCountdown.textContent = countdownText;
 }
 
-function updateGates() {
-  gates.forEach(updateGate);
-}
-
-function setTemporaryMessage(message) {
+function resetToCurrentSafeTile(message) {
+  const row = currentSafeRow();
+  const column = pathColumnByRow[row];
+  const rect = tileRect(row, column);
+  player.x = rect.x + rect.width / 2 - player.width / 2;
+  player.y = rect.y + rect.height / 2 - player.height / 2;
+  reachedTopTile = row === 0;
   temporaryMessage = message;
-  messageUntil = performance.now() + 2000;
+  messageUntil = performance.now() + 2200;
+  clearKeys();
 }
 
-function resetAtGate(index) {
-  if (index === 0) {
-    player.x = playerStart.x;
-    player.y = playerStart.y;
-    passedFirstGate = false;
-    passedSecondGate = false;
-    setTemporaryMessage("Gate 1 was closed. Wait for OPEN and try again!");
-  } else {
-    player.x = playerStart.x;
-    player.y = gates[1].y + 42;
-    passedSecondGate = false;
-    setTemporaryMessage("Gate 2 was closed. Wait in the safe zone and try again!");
+function findDangerCollision() {
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      if (!isSafeTile(row, column) && spriteCollision(player, tileRect(row, column))) {
+        return true;
+      }
+    }
   }
-  clearKeys();
+  return false;
 }
 
 function updatePlayer(deltaScale) {
@@ -324,34 +291,29 @@ function updatePlayer(deltaScale) {
     dy *= Math.SQRT1_2;
   }
 
-  const minPlayerX = pathCenterX - pathHalfWidth - player.width / 2;
-  const maxPlayerX = pathCenterX + pathHalfWidth - player.width / 2;
+  const minPlayerX = grid.x + player.width / 2;
+  const maxPlayerX = grid.x + grid.width - player.width / 2;
+  const minPlayerY = 26;
+  const maxPlayerY = grid.y + grid.height - player.height;
   player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
-  player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
+  player.y = Math.max(minPlayerY, Math.min(maxPlayerY, player.y + dy * player.speed * deltaScale));
 
-  for (let index = 0; index < gates.length; index += 1) {
-    const gate = gates[index];
-    const barrier = { x: gate.x, y: gate.y - 10, width: gate.width, height: 20 };
-    if (gate.state !== "OPEN" && spriteCollision(player, barrier)) {
-      resetAtGate(index);
-      return;
-    }
+  if (findDangerCollision()) {
+    resetToCurrentSafeTile("DANGER tile! Follow the highlighted SAFE tile.");
+    return;
   }
 
+  const playerCenterX = player.x + player.width / 2;
   const playerCenterY = player.y + player.height / 2;
-  if (playerCenterY < gates[0].y - 36) passedFirstGate = true;
-  if (passedFirstGate && playerCenterY < gates[1].y - 36) {
-    passedSecondGate = true;
+  const topTile = tileRect(0, pathColumnByRow[0]);
+  if (spriteCollision(player, topTile) && isSafeTile(0, pathColumnByRow[0])) {
+    reachedTopTile = true;
   }
 
-  if (spriteCollision(player, exitDoor)) {
-    if (passedFirstGate && passedSecondGate) {
-      completed = true;
-      winMessage.classList.add("visible");
-      clearKeys();
-    } else {
-      resetAtGate(passedFirstGate ? 1 : 0);
-    }
+  if (reachedTopTile && spriteCollision(player, exitDoor)) {
+    completed = true;
+    winMessage.classList.add("visible");
+    clearKeys();
   }
 }
 
@@ -375,7 +337,7 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
-    updateGates();
+    updateSensorStatus();
     updatePlayer(deltaScale);
   }
 
@@ -399,33 +361,28 @@ function togglePause() {
   clearKeys();
 }
 
-function setGateReadyStatus(index) {
-  const status = gateStatuses[index];
-  status.container.classList.remove("safe", "danger");
-  status.container.classList.add("ready");
-  status.state.textContent = "READY";
-  status.countdown.textContent = "Start when ready";
+function setReadyStatus() {
+  sensorStatus.classList.remove("safe", "danger");
+  sensorStatus.classList.add("ready");
+  sensorState.textContent = "READY";
+  sensorCountdown.textContent = "Start when ready";
 }
 
 function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
+  sequenceStep = 0;
   started = false;
   paused = false;
   completed = false;
-  passedFirstGate = false;
-  passedSecondGate = false;
+  reachedTopTile = false;
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  gates.forEach((gate, index) => {
-    gate.openAmount = 0;
-    gate.state = "CLOSED";
-    setGateReadyStatus(index);
-  });
+  setReadyStatus();
   clearKeys();
 }
 
@@ -435,7 +392,7 @@ function startGame() {
   lastFrameTime = performance.now();
   startMessage.classList.remove("visible");
   clearKeys();
-  updateGates();
+  updateSensorStatus();
 }
 
 window.addEventListener("keydown", (event) => {
@@ -484,5 +441,5 @@ hintButton.addEventListener("click", () => {
   hintButton.textContent = showing ? "Hide Hint" : "Hint";
 });
 
-gateStatuses.forEach((_, index) => setGateReadyStatus(index));
+setReadyStatus();
 requestAnimationFrame(gameLoop);
