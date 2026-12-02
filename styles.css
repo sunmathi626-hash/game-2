@@ -59,8 +59,8 @@ body {
 
 .obstacle-statuses {
   flex: 1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -318,20 +318,25 @@ canvas {
   .control-button { font-size: 1.1rem; }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 900px) {
   .game-tools {
     flex-direction: column;
   }
   .obstacle-statuses {
     width: 100%;
-    justify-content: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .obstacle-status {
-    flex-basis: 100%;
     max-width: 100%;
     min-height: 36px;
     font-size: 0.8rem;
   }
+  .utility-buttons {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 600px) {
   .utility-button {
     padding: 7px 10px;
     font-size: 0.9rem;

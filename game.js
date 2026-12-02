@@ -19,6 +19,11 @@ const obstacleStatuses = {
     state: document.getElementById("cameraState"),
     timing: document.getElementById("cameraTiming")
   },
+  door: {
+    container: document.getElementById("doorStatus"),
+    state: document.getElementById("doorState"),
+    timing: document.getElementById("doorTiming")
+  },
   laser: {
     container: document.getElementById("laserStatus"),
     state: document.getElementById("laserState"),
@@ -32,22 +37,25 @@ const pathCenterX = canvasWidth / 2;
 const pathHalfWidth = 78;
 const playerStart = { x: pathCenterX - 24, y: 444 };
 const player = { x: playerStart.x, y: playerStart.y, width: 48, height: 48, speed: 3.2 };
-const exitDoor = { x: pathCenterX - 45, y: 18, width: 90, height: 48 };
-const scanner = { y: 390, period: 16000, phaseOffset: 2800, amplitude: 78, clearThreshold: 0.72, width: 46, height: 38 };
+const exitDoor = { x: pathCenterX - 45, y: 12, width: 90, height: 42 };
+const scanner = { y: 400, period: 16000, phaseOffset: 0, amplitude: 78, clearThreshold: 0.72, width: 46, height: 38 };
 const camera = {
   x: pathCenterX + 100,
-  y: 245,
+  y: 290,
   period: 18000,
+  phaseOffset: 9000,
   range: 190,
   visualRange: 190,
   coneAngle: 0.42,
   safeAngle: 1.75
 };
-const laser = { y: 125, period: 15000, dangerDuration: 4500, phaseOffset: 6000 };
+const automaticDoor = { y: 180, period: 17000, closedDuration: 5500, phaseOffset: 0 };
+const laser = { y: 80, period: 16000, dangerDuration: 5000, phaseOffset: 0 };
 const keys = {};
 const fullTurn = Math.PI * 2;
 
 let elapsed = 0;
+let doorOpenProgress = 0;
 let started = false;
 let paused = false;
 let completed = false;
@@ -93,12 +101,13 @@ function drawRoom() {
   ctx.stroke();
 
   drawRoute();
-  drawWaitingZone(410, 434);
-  drawWaitingZone(294, 318);
-  drawWaitingZone(174, 198);
+  drawWaitingZone(311, 331);
+  drawWaitingZone(201, 221);
+  drawWaitingZone(96, 116);
   drawExit();
   drawScanner();
   drawCamera();
+  drawAutomaticDoor();
   drawLaser();
   drawStartMarker();
 }
@@ -206,6 +215,37 @@ function drawCamera() {
   ctx.restore();
 }
 
+function drawAutomaticDoor() {
+  const open = isDoorOpen(elapsed);
+  const color = open ? "#26a95a" : "#f04444";
+  const shift = doorOpenProgress * 42;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(83,107,130,0.12)";
+  ctx.fillRect(pathCenterX - 92, automaticDoor.y - 23, 184, 46);
+  roundedRect(
+    pathCenterX - 84 - shift,
+    automaticDoor.y - 19,
+    76,
+    38,
+    5,
+    open ? "#a8dbb8" : "#536b82"
+  );
+  roundedRect(
+    pathCenterX + 8 + shift,
+    automaticDoor.y - 19,
+    76,
+    38,
+    5,
+    open ? "#a8dbb8" : "#536b82"
+  );
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(pathCenterX - 92, automaticDoor.y - 23, 184, 46);
+  drawObstacleLabel("AUTOMATIC DOOR", automaticDoor.y - 29);
+  ctx.restore();
+}
+
 function drawLaser() {
   const safe = isLaserSafe(elapsed);
   const color = safe ? "#26a95a" : "#f04444";
@@ -226,7 +266,7 @@ function drawLaser() {
   ctx.moveTo(pathCenterX - 80, laser.y);
   ctx.lineTo(pathCenterX + 80, laser.y);
   ctx.stroke();
-  drawObstacleLabel("LASER BARRIER", laser.y - 27);
+  drawObstacleLabel("LASER BARRIER", laser.y - 35);
   ctx.restore();
 }
 
@@ -308,7 +348,7 @@ function scannerDirection(time) {
 }
 
 function cameraAngle(time) {
-  return (fullTurn * time / camera.period) % fullTurn;
+  return (fullTurn * (time + camera.phaseOffset) / camera.period) % fullTurn;
 }
 
 function angleDistance(a, b) {
@@ -329,6 +369,11 @@ function cameraFacing(time) {
 function isLaserSafe(time) {
   const phase = ((time + laser.phaseOffset) % laser.period + laser.period) % laser.period;
   return phase >= laser.dangerDuration;
+}
+
+function isDoorOpen(time) {
+  const phase = ((time + automaticDoor.phaseOffset) % automaticDoor.period + automaticDoor.period) % automaticDoor.period;
+  return phase >= automaticDoor.closedDuration;
 }
 
 function secondsUntilChange(isSafeAtTime, current, period) {
@@ -382,6 +427,15 @@ function updateObstacleStatuses() {
     laserSafe ? "SAFE" : "DANGER",
     laserSafe ? `Safe for ${laserSeconds}s` : `Safe in ${laserSeconds}s`
   );
+
+  const doorOpen = isDoorOpen(elapsed);
+  const doorSeconds = secondsUntilChange(isDoorOpen, doorOpen, automaticDoor.period);
+  setObstacleStatus(
+    obstacleStatuses.door,
+    doorOpen,
+    doorOpen ? "OPEN" : "CLOSED",
+    doorOpen ? `Open for ${doorSeconds}s` : `Opens in ${doorSeconds}s`
+  );
 }
 
 function setReadyStatuses() {
@@ -412,7 +466,7 @@ function cameraSeesPlayer() {
   const dy = playerCenterY - camera.y;
   const distance = Math.hypot(dx, dy);
   const targetAngle = Math.atan2(dy, dx);
-  return Math.abs(dy) <= 50 &&
+  return Math.abs(dy) <= 40 &&
     distance <= camera.range &&
     angleDistance(cameraAngle(elapsed), targetAngle) <= camera.coneAngle + 0.18;
 }
@@ -427,6 +481,14 @@ function collidingObstacle() {
   if (!isScannerClear(elapsed) && spriteCollision(player, scannerBox)) return "scanner";
 
   if (isCameraWatching(elapsed) && cameraSeesPlayer()) return "camera";
+
+  const doorBox = {
+    x: pathCenterX - 86,
+    y: automaticDoor.y - 18,
+    width: 172,
+    height: 36
+  };
+  if (!isDoorOpen(elapsed) && spriteCollision(player, doorBox)) return "door";
 
   const laserBox = {
     x: pathCenterX - 84,
@@ -444,9 +506,10 @@ function resetAfterCollision(obstacle) {
   const names = {
     scanner: "The moving scanner",
     camera: "The camera",
+    door: "The automatic door",
     laser: "The laser"
   };
-  setTemporaryMessage(`${names[obstacle]} caught you. Wait for its green safe window.`);
+  setTemporaryMessage(`Oops! ${names[obstacle]} caught you. Wait for its green window and try again!`);
   clearKeys();
 }
 
@@ -475,7 +538,8 @@ function updatePlayer(deltaScale) {
     return;
   }
 
-  if (spriteCollision(player, exitDoor)) {
+  const clearOfLaser = player.y + player.height <= laser.y - 7;
+  if (clearOfLaser && spriteCollision(player, exitDoor)) {
     completed = true;
     winMessage.classList.add("visible");
     clearKeys();
@@ -502,6 +566,8 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
+    const doorTarget = isDoorOpen(elapsed) ? 1 : 0;
+    doorOpenProgress += (doorTarget - doorOpenProgress) * Math.min(1, delta / 350);
     const statusSecond = Math.floor(elapsed / 1000);
     if (statusSecond !== lastStatusSecond) {
       lastStatusSecond = statusSecond;
@@ -534,6 +600,7 @@ function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
+  doorOpenProgress = 0;
   started = false;
   paused = false;
   completed = false;

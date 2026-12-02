@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Cycle Escape - Phase 23: Final Corridor</title>
+  <title>Security Cycle Escape - Phase 24: Master Escape</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="game-shell">
     <header class="game-header">
       <h1>Security Cycle Escape</h1>
-      <p>Phase 23 – Final Corridor</p>
+      <p>Phase 24 – Master Escape</p>
     </header>
 
-    <p id="instruction" class="instruction">Move up in order: scanner, camera, then laser. Watch each warning and cross during its green safe window.</p>
+    <p id="instruction" class="instruction">Follow the route upward: scanner, camera, automatic door, then laser. Cross only when each status is green.</p>
 
     <div class="game-tools" aria-label="Obstacle countdowns and game controls">
       <div class="obstacle-statuses" aria-label="Security obstacle status">
@@ -29,6 +29,12 @@
           <strong id="cameraState">READY</strong>
           <span id="cameraTiming">Start to begin</span>
         </div>
+        <div id="doorStatus" class="obstacle-status ready" role="status" aria-live="polite">
+          <span class="status-light" aria-hidden="true"></span>
+          <span>AUTO DOOR</span>
+          <strong id="doorState">READY</strong>
+          <span id="doorTiming">Start to begin</span>
+        </div>
         <div id="laserStatus" class="obstacle-status ready" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
           <span>LASER</span>
@@ -42,23 +48,23 @@
         <button id="restartButton" class="utility-button" type="button">Restart</button>
       </div>
     </div>
-    <p id="hintText" class="hint-text" hidden>Pass the obstacles in order and use the marked waiting bays. The scanner is clear near either edge, the camera is safe when it looks away from the corridor, and the laser is safe only when its status is green. Wait for a fresh window instead of rushing; a collision sends you back to the start.</p>
+    <p id="hintText" class="hint-text" hidden>Use each waiting bay: cross the scanner when it is near an edge, pass the camera when it looks away, pass the automatic door only while OPEN, and cross the laser only while SAFE. The cycles repeat at different speeds, so wait for the next green window if needed. A collision sends you back to the start.</p>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 23 wide single-screen corridor with a moving floor scanner, rotating camera, laser barrier, and green exit"></canvas>
+      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 24 wide corridor with a moving scanner, rotating camera, automatic door, laser barrier, and green exit"></canvas>
 
       <div id="startMessage" class="start-message visible" role="dialog" aria-labelledby="startTitle" aria-describedby="startInstructions">
         <div class="start-card">
-          <div class="start-icon" aria-hidden="true">🛡</div>
-          <h2 id="startTitle">Final Corridor</h2>
-          <p id="startInstructions">Use the arrow keys, WASD, or on-screen arrows to move up the wide corridor. Pass the moving scanner, rotating camera, and laser in that order. Red warnings are dangerous; cross each obstacle when its countdown shows a green safe window. Use the marked bays to wait. Collisions return you to the start.</p>
+          <div class="start-icon" aria-hidden="true">⭐</div>
+          <h2 id="startTitle">Master Escape</h2>
+          <p id="startInstructions">Use arrow keys, WASD, or the on-screen arrows to move up the corridor. Pass four obstacles in order: the scanner is safe near either edge, the camera is safe when it looks away, the automatic door is safe while OPEN, and the laser is safe while SAFE. Wait in the marked bays and watch each countdown; each green window lasts long enough to cross. Collisions return you to the start, so take your time.</p>
           <button id="startButton" type="button">Start</button>
         </div>
       </div>
 
       <div id="winMessage" class="win-message" role="status" aria-live="polite">
         <div class="celebration">⭐ 🎉 ⭐</div>
-        <h2>Final corridor cleared!</h2>
+        <h2>Master Escape complete!</h2>
         <button id="playAgainButton" type="button">Play Again</button>
       </div>
     </div>
