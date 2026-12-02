@@ -8,48 +8,52 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const sensorStatus = document.getElementById("sensorStatus");
-const sensorState = document.getElementById("sensorState");
-const sensorCountdown = document.getElementById("sensorCountdown");
+const laserStatuses = [
+  {
+    container: document.getElementById("laserOneStatus"),
+    state: document.getElementById("laserOneState"),
+    countdown: document.getElementById("laserOneCountdown")
+  },
+  {
+    container: document.getElementById("laserTwoStatus"),
+    state: document.getElementById("laserTwoState"),
+    countdown: document.getElementById("laserTwoCountdown")
+  },
+  {
+    container: document.getElementById("laserThreeStatus"),
+    state: document.getElementById("laserThreeState"),
+    countdown: document.getElementById("laserThreeCountdown")
+  }
+];
 
-const grid = {
-  x: 244,
-  y: 88,
-  columns: 5,
-  rows: 6,
-  tileWidth: 76,
-  tileHeight: 48,
-  gapX: 8,
-  gapY: 7
-};
-grid.width = grid.columns * grid.tileWidth + (grid.columns - 1) * grid.gapX;
-grid.height = grid.rows * grid.tileHeight + (grid.rows - 1) * grid.gapY;
-grid.columnPitch = grid.tileWidth + grid.gapX;
-grid.rowPitch = grid.tileHeight + grid.gapY;
-
-const pathColumnByRow = [2, 2, 2, 2, 2, 2];
-const stepDuration = 7000;
-const pathCenterX = grid.x + 2 * grid.columnPitch + grid.tileWidth / 2;
-const playerStart = {
-  x: pathCenterX - 17,
-  y: grid.y + (grid.rows - 1) * grid.rowPitch + grid.tileHeight / 2 - 19
-};
+const corridor = { left: 220, right: 680 };
+const pathCenterX = 450;
+const pathHalfWidth = 36;
+const playerStart = { x: pathCenterX - 26, y: 414 };
 const player = {
   x: playerStart.x,
   y: playerStart.y,
-  width: 34,
-  height: 38,
+  width: 52,
+  height: 52,
   speed: 3.5
 };
-const exitDoor = { x: pathCenterX - 42, y: 18, width: 84, height: 50 };
+const lasers = [
+  { y: 385, x: 290, width: 320, dangerDuration: 8000, safeDuration: 10000, phaseOffset: 9000, safe: false },
+  { y: 255, x: 290, width: 320, dangerDuration: 10000, safeDuration: 12000, phaseOffset: 4000, safe: false },
+  { y: 125, x: 290, width: 320, dangerDuration: 12000, safeDuration: 14000, phaseOffset: 9000, safe: false }
+];
+lasers.forEach((laser) => {
+  laser.cycleDuration = laser.dangerDuration + laser.safeDuration;
+});
+
+const exitDoor = { x: pathCenterX - 40, y: 16, width: 80, height: 52 };
+const passedLasers = [false, false, false];
 const keys = {};
 
 let elapsed = 0;
-let sequenceStep = 0;
 let started = false;
 let paused = false;
 let completed = false;
-let reachedTopTile = false;
 let lastFrameTime = performance.now();
 let messageUntil = 0;
 let temporaryMessage = "";
@@ -59,31 +63,6 @@ function roundedRect(x, y, width, height, radius, fill) {
   ctx.roundRect(x, y, width, height, radius);
   ctx.fillStyle = fill;
   ctx.fill();
-}
-
-function currentSafeRow() {
-  return grid.rows - 1 - sequenceStep;
-}
-
-function isSafeTile(row, column) {
-  const activeRow = currentSafeRow();
-  const isCurrentTile = row === activeRow;
-  const isNextTile = activeRow > 0 && row === activeRow - 1;
-  return column === pathColumnByRow[row] && (isCurrentTile || isNextTile);
-}
-
-function isNextSafeTile(row, column) {
-  const activeRow = currentSafeRow();
-  return activeRow > 0 && row === activeRow - 1 && column === pathColumnByRow[row];
-}
-
-function tileRect(row, column) {
-  return {
-    x: grid.x + column * grid.columnPitch,
-    y: grid.y + row * grid.rowPitch,
-    width: grid.tileWidth,
-    height: grid.tileHeight
-  };
 }
 
 function drawRoom() {
@@ -103,16 +82,93 @@ function drawRoom() {
   ctx.strokeStyle = "#7faad1";
   ctx.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
 
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  ctx.fillRect(210, 54, 480, 420);
+  ctx.fillStyle = "rgba(255,255,255,0.3)";
+  ctx.fillRect(corridor.left, 34, corridor.right - corridor.left, canvas.height - 68);
   ctx.strokeStyle = "rgba(72, 112, 150, 0.62)";
   ctx.lineWidth = 5;
-  ctx.strokeRect(210, 54, 480, 420);
+  ctx.beginPath();
+  ctx.moveTo(corridor.left, 34);
+  ctx.lineTo(corridor.left, canvas.height - 34);
+  ctx.moveTo(corridor.right, 34);
+  ctx.lineTo(corridor.right, canvas.height - 34);
+  ctx.stroke();
 
+  drawWaitingZone(275, 355, "WAIT SAFELY FOR LASER 2");
+  drawWaitingZone(145, 225, "WAIT SAFELY FOR LASER 3");
+  drawRoute();
   drawExit();
-  drawFloorLabel();
-  drawSensorTiles();
+  lasers.forEach(drawLaser);
   drawStartMarker();
+}
+
+function drawWaitingZone(top, bottom, label) {
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.52)";
+  ctx.fillRect(corridor.left + 18, top, corridor.right - corridor.left - 36, bottom - top);
+  ctx.strokeStyle = "rgba(67, 133, 101, 0.5)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 7]);
+  ctx.strokeRect(corridor.left + 22, top + 4, corridor.right - corridor.left - 44, bottom - top - 8);
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#397451";
+  ctx.font = "bold 12px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText(label, pathCenterX, (top + bottom) / 2 + 4);
+  ctx.restore();
+}
+
+function drawRoute() {
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.36)";
+  ctx.fillRect(pathCenterX - 72, 34, 144, canvas.height - 68);
+  ctx.setLineDash([17, 14]);
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.beginPath();
+  ctx.moveTo(pathCenterX, playerStart.y + player.height / 2);
+  ctx.lineTo(pathCenterX, exitDoor.y + exitDoor.height / 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLaser(laser, index) {
+  const color = laser.safe ? "#26c96b" : "#f04444";
+  const beamColor = laser.safe ? "rgba(42, 207, 108, 0.32)" : "rgba(246, 55, 55, 0.38)";
+  const pulse = (Math.sin(performance.now() / 360 + index) + 1) / 2;
+
+  ctx.save();
+  ctx.fillStyle = "#536b82";
+  roundedRect(laser.x - 12, laser.y - 20, 18, 40, 6, "#536b82");
+  roundedRect(laser.x + laser.width - 6, laser.y - 20, 18, 40, 6, "#536b82");
+
+  ctx.strokeStyle = beamColor;
+  ctx.lineWidth = laser.safe ? 14 : 18;
+  ctx.beginPath();
+  ctx.moveTo(laser.x, laser.y);
+  ctx.lineTo(laser.x + laser.width, laser.y);
+  ctx.stroke();
+
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 9 + pulse * 10;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = laser.safe ? 4 : 6;
+  ctx.beginPath();
+  ctx.moveTo(laser.x, laser.y);
+  ctx.lineTo(laser.x + laser.width, laser.y);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(laser.x, laser.y, 7, 0, Math.PI * 2);
+  ctx.arc(laser.x + laser.width, laser.y, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#243b53";
+  ctx.font = "bold 13px Trebuchet MS";
+  ctx.textAlign = "left";
+  ctx.fillText(`LASER ${index + 1}`, laser.x + 10, laser.y - 13);
+  ctx.restore();
 }
 
 function drawExit() {
@@ -127,70 +183,8 @@ function drawExit() {
   ctx.fillStyle = "#267848";
   ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("EXIT", pathCenterX, exitDoor.y + exitDoor.height + 16);
+  ctx.fillText("EXIT", exitDoor.x + exitDoor.width / 2, exitDoor.y + exitDoor.height + 16);
   ctx.restore();
-}
-
-function drawFloorLabel() {
-  ctx.save();
-  ctx.fillStyle = "#52677e";
-  ctx.font = "bold 13px Trebuchet MS";
-  ctx.textAlign = "center";
-  ctx.fillText("SAFE ROUTE MOVES UP ONE ROW AT A TIME", canvas.width / 2, 78);
-  ctx.restore();
-}
-
-function drawSensorTiles() {
-  const now = performance.now();
-  const activeRow = currentSafeRow();
-  const pulse = (Math.sin(now / 310) + 1) / 2;
-  const dangerPulse = (Math.sin(now / 720) + 1) / 2;
-
-  for (let row = 0; row < grid.rows; row += 1) {
-    for (let column = 0; column < grid.columns; column += 1) {
-      const rect = tileRect(row, column);
-      const safe = isSafeTile(row, column);
-      const next = isNextSafeTile(row, column);
-      const justChangedToDanger = sequenceStep > 0 && row === activeRow + 1;
-
-      ctx.save();
-      if (safe && next) {
-        ctx.shadowColor = "rgba(48, 177, 108, 0.72)";
-        ctx.shadowBlur = 9 + pulse * 8;
-        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, "#d5ff9b");
-        ctx.shadowBlur = 0;
-        ctx.lineWidth = 3 + pulse * 1.4;
-        ctx.strokeStyle = "#319b62";
-        ctx.stroke();
-        ctx.fillStyle = "#245c3e";
-        ctx.font = "bold 11px Trebuchet MS";
-        ctx.textAlign = "center";
-        ctx.fillText("NEXT ↑", rect.x + rect.width / 2, rect.y + 29);
-      } else if (safe) {
-        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, "#bcebc9");
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#5ba875";
-        ctx.stroke();
-        ctx.fillStyle = "#286441";
-        ctx.font = "bold 11px Trebuchet MS";
-        ctx.textAlign = "center";
-        ctx.fillText("SAFE", rect.x + rect.width / 2, rect.y + 29);
-      } else {
-        const red = justChangedToDanger
-          ? `rgb(255, ${Math.round(147 + dangerPulse * 47)}, ${Math.round(139 + dangerPulse * 42)})`
-          : "#ffd8d4";
-        roundedRect(rect.x, rect.y, rect.width, rect.height, 9, red);
-        ctx.lineWidth = justChangedToDanger ? 2.5 : 1.5;
-        ctx.strokeStyle = justChangedToDanger ? "#cf5550" : "#dfaaa5";
-        ctx.stroke();
-        ctx.fillStyle = "#8b3735";
-        ctx.font = "bold 10px Trebuchet MS";
-        ctx.textAlign = "center";
-        ctx.fillText("DANGER", rect.x + rect.width / 2, rect.y + 29);
-      }
-      ctx.restore();
-    }
-  }
 }
 
 function drawStartMarker() {
@@ -198,7 +192,7 @@ function drawStartMarker() {
   ctx.fillStyle = "#42678e";
   ctx.font = "bold 14px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText("START", pathCenterX, grid.y + grid.height + 22);
+  ctx.fillText("START", pathCenterX, playerStart.y + player.height + 20);
   ctx.restore();
 }
 
@@ -207,27 +201,27 @@ function drawPlayer() {
   ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
   ctx.fillStyle = "rgba(67, 92, 113, 0.20)";
   ctx.beginPath();
-  ctx.ellipse(0, 23, 18, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 28, 22, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffb84d";
   ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#5b3b2b";
   ctx.beginPath();
-  ctx.arc(-6, -3, 2.4, 0, Math.PI * 2);
-  ctx.arc(6, -3, 2.4, 0, Math.PI * 2);
+  ctx.arc(-7, -4, 3, 0, Math.PI * 2);
+  ctx.arc(7, -4, 3, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#5b3b2b";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(0, 2, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.arc(0, 2, 8, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
   ctx.fillStyle = "#4c88ca";
   ctx.beginPath();
-  ctx.moveTo(-13, -14);
-  ctx.quadraticCurveTo(0, -25, 13, -14);
-  ctx.quadraticCurveTo(0, -20, -13, -14);
+  ctx.moveTo(-17, -19);
+  ctx.quadraticCurveTo(0, -31, 17, -19);
+  ctx.quadraticCurveTo(0, -25, -17, -19);
   ctx.fill();
   ctx.restore();
 }
@@ -239,42 +233,49 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function updateSensorStatus() {
-  sequenceStep = Math.min(Math.floor(elapsed / stepDuration), grid.rows - 1);
-  const stateText = sequenceStep === grid.rows - 1
-    ? "EXIT AHEAD"
-    : `ROW ${sequenceStep + 1} OF ${grid.rows}`;
-  const countdownText = sequenceStep === grid.rows - 1
-    ? "Path stable — reach the exit"
-    : `Next shift in ${Math.max(1, Math.ceil((stepDuration - (elapsed % stepDuration)) / 1000))}s`;
+function updateLaser(laser, index) {
+  const phase = (elapsed + laser.phaseOffset) % laser.cycleDuration;
+  laser.safe = phase >= laser.dangerDuration;
+  const remaining = laser.safe
+    ? laser.cycleDuration - phase
+    : laser.dangerDuration - phase;
+  const status = laserStatuses[index];
 
-  sensorStatus.classList.toggle("safe", started);
-  sensorStatus.classList.toggle("ready", !started);
-  if (sensorState.textContent !== stateText) sensorState.textContent = stateText;
-  if (sensorCountdown.textContent !== countdownText) sensorCountdown.textContent = countdownText;
+  status.container.classList.toggle("safe", laser.safe);
+  status.container.classList.toggle("danger", !laser.safe);
+  status.container.classList.remove("ready");
+  status.state.textContent = laser.safe ? "SAFE" : "DANGER";
+  status.countdown.textContent = laser.safe
+    ? `Danger in ${Math.max(1, Math.ceil(remaining / 1000))}s`
+    : `Safe in ${Math.max(1, Math.ceil(remaining / 1000))}s`;
 }
 
-function resetToCurrentSafeTile(message) {
-  const row = currentSafeRow();
-  const column = pathColumnByRow[row];
-  const rect = tileRect(row, column);
-  player.x = rect.x + rect.width / 2 - player.width / 2;
-  player.y = rect.y + rect.height / 2 - player.height / 2;
-  reachedTopTile = row === 0;
+function updateLasers() {
+  lasers.forEach(updateLaser);
+}
+
+function setTemporaryMessage(message) {
   temporaryMessage = message;
   messageUntil = performance.now() + 2200;
-  clearKeys();
 }
 
-function findDangerCollision() {
-  for (let row = 0; row < grid.rows; row += 1) {
-    for (let column = 0; column < grid.columns; column += 1) {
-      if (!isSafeTile(row, column) && spriteCollision(player, tileRect(row, column))) {
-        return true;
-      }
+function resetAtLaser(index) {
+  if (index === 0) {
+    player.x = playerStart.x;
+    player.y = playerStart.y;
+    passedLasers[0] = false;
+    passedLasers[1] = false;
+    passedLasers[2] = false;
+  } else {
+    player.x = playerStart.x;
+    player.y = lasers[index].y + 32;
+    passedLasers[index] = false;
+    for (let laterIndex = index + 1; laterIndex < passedLasers.length; laterIndex += 1) {
+      passedLasers[laterIndex] = false;
     }
   }
-  return false;
+  setTemporaryMessage(`Laser ${index + 1} was DANGER. Wait for SAFE and try again!`);
+  clearKeys();
 }
 
 function updatePlayer(deltaScale) {
@@ -291,29 +292,36 @@ function updatePlayer(deltaScale) {
     dy *= Math.SQRT1_2;
   }
 
-  const minPlayerX = grid.x + player.width / 2;
-  const maxPlayerX = grid.x + grid.width - player.width / 2;
-  const minPlayerY = 26;
-  const maxPlayerY = grid.y + grid.height - player.height;
+  const minPlayerX = pathCenterX - pathHalfWidth - player.width / 2;
+  const maxPlayerX = pathCenterX + pathHalfWidth - player.width / 2;
   player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
-  player.y = Math.max(minPlayerY, Math.min(maxPlayerY, player.y + dy * player.speed * deltaScale));
+  player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
 
-  if (findDangerCollision()) {
-    resetToCurrentSafeTile("DANGER tile! Follow the highlighted SAFE tile.");
-    return;
+  for (let index = 0; index < lasers.length; index += 1) {
+    const laser = lasers[index];
+    const beam = { x: laser.x, y: laser.y - 4, width: laser.width, height: 8 };
+    if (!laser.safe && spriteCollision(player, beam)) {
+      resetAtLaser(index);
+      return;
+    }
   }
 
-  const playerCenterX = player.x + player.width / 2;
   const playerCenterY = player.y + player.height / 2;
-  const topTile = tileRect(0, pathColumnByRow[0]);
-  if (spriteCollision(player, topTile) && isSafeTile(0, pathColumnByRow[0])) {
-    reachedTopTile = true;
-  }
+  lasers.forEach((laser, index) => {
+    if (playerCenterY < laser.y - player.height / 2 - 5) {
+      passedLasers[index] = true;
+    }
+  });
 
-  if (reachedTopTile && spriteCollision(player, exitDoor)) {
-    completed = true;
-    winMessage.classList.add("visible");
-    clearKeys();
+  if (spriteCollision(player, exitDoor)) {
+    if (passedLasers.every(Boolean)) {
+      completed = true;
+      winMessage.classList.add("visible");
+      clearKeys();
+    } else {
+      const firstUnpassed = passedLasers.findIndex((passed) => !passed);
+      resetAtLaser(Math.max(0, firstUnpassed));
+    }
   }
 }
 
@@ -337,7 +345,7 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
-    updateSensorStatus();
+    updateLasers();
     updatePlayer(deltaScale);
   }
 
@@ -361,28 +369,28 @@ function togglePause() {
   clearKeys();
 }
 
-function setReadyStatus() {
-  sensorStatus.classList.remove("safe", "danger");
-  sensorStatus.classList.add("ready");
-  sensorState.textContent = "READY";
-  sensorCountdown.textContent = "Start when ready";
+function setLaserReadyStatus(index) {
+  const status = laserStatuses[index];
+  status.container.classList.remove("safe", "danger");
+  status.container.classList.add("ready");
+  status.state.textContent = "READY";
+  status.countdown.textContent = "Start when ready";
 }
 
 function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
-  sequenceStep = 0;
   started = false;
   paused = false;
   completed = false;
-  reachedTopTile = false;
+  passedLasers.fill(false);
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  setReadyStatus();
+  laserStatuses.forEach((_, index) => setLaserReadyStatus(index));
   clearKeys();
 }
 
@@ -392,7 +400,7 @@ function startGame() {
   lastFrameTime = performance.now();
   startMessage.classList.remove("visible");
   clearKeys();
-  updateSensorStatus();
+  updateLasers();
 }
 
 window.addEventListener("keydown", (event) => {
@@ -441,5 +449,5 @@ hintButton.addEventListener("click", () => {
   hintButton.textContent = showing ? "Hide Hint" : "Hint";
 });
 
-setReadyStatus();
+laserStatuses.forEach((_, index) => setLaserReadyStatus(index));
 requestAnimationFrame(gameLoop);
