@@ -8,49 +8,56 @@ const hintButton = document.getElementById("hintButton");
 const hintText = document.getElementById("hintText");
 const startMessage = document.getElementById("startMessage");
 const startButton = document.getElementById("startButton");
-const laserStatuses = [
-  {
-    container: document.getElementById("laserOneStatus"),
-    state: document.getElementById("laserOneState"),
-    countdown: document.getElementById("laserOneCountdown")
-  },
-  {
-    container: document.getElementById("laserTwoStatus"),
-    state: document.getElementById("laserTwoState"),
-    countdown: document.getElementById("laserTwoCountdown")
-  },
-  {
-    container: document.getElementById("laserThreeStatus"),
-    state: document.getElementById("laserThreeState"),
-    countdown: document.getElementById("laserThreeCountdown")
-  }
-];
+const scannerStatus = {
+  container: document.getElementById("scannerStatus"),
+  state: document.getElementById("scannerState"),
+  direction: document.getElementById("scannerDirection"),
+  timing: document.getElementById("scannerTiming")
+};
+const cameraStatus = {
+  container: document.getElementById("cameraStatus"),
+  state: document.getElementById("cameraState"),
+  direction: document.getElementById("cameraDirection"),
+  timing: document.getElementById("cameraTiming")
+};
 
 const corridor = { left: 220, right: 680 };
 const pathCenterX = 450;
 const pathHalfWidth = 36;
-const playerStart = { x: pathCenterX - 26, y: 414 };
+const playerStart = { x: pathCenterX - 24, y: 440 };
+const cameraWaitY = 280;
 const player = {
   x: playerStart.x,
   y: playerStart.y,
-  width: 52,
-  height: 52,
-  speed: 3.5
+  width: 48,
+  height: 48,
+  speed: 3
 };
-const lasers = [
-  { y: 385, x: 290, width: 320, dangerDuration: 8000, safeDuration: 10000, phaseOffset: 9000, safe: false },
-  { y: 255, x: 290, width: 320, dangerDuration: 10000, safeDuration: 12000, phaseOffset: 4000, safe: false },
-  { y: 125, x: 290, width: 320, dangerDuration: 12000, safeDuration: 14000, phaseOffset: 9000, safe: false }
-];
-lasers.forEach((laser) => {
-  laser.cycleDuration = laser.dangerDuration + laser.safeDuration;
-});
-
+const scanner = {
+  y: 365,
+  trackLeft: 280,
+  trackRight: 620,
+  halfWidth: 43,
+  bandHeight: 66,
+  period: 12000,
+  centerX: pathCenterX
+};
+const camera = {
+  x: pathCenterX,
+  y: 145,
+  range: 150,
+  halfAngle: 0.3,
+  safeAngle: 0.5,
+  sweepAngle: 1.05,
+  period: 16000,
+  angle: 0
+};
 const exitDoor = { x: pathCenterX - 40, y: 16, width: 80, height: 52 };
-const passedLasers = [false, false, false];
 const keys = {};
 
 let elapsed = 0;
+let scannerPassed = false;
+let cameraPassed = false;
 let started = false;
 let paused = false;
 let completed = false;
@@ -93,27 +100,27 @@ function drawRoom() {
   ctx.lineTo(corridor.right, canvas.height - 34);
   ctx.stroke();
 
-  drawWaitingZone(275, 355, "WAIT SAFELY FOR LASER 2");
-  drawWaitingZone(145, 225, "WAIT SAFELY FOR LASER 3");
+  drawWaitingZone();
   drawRoute();
   drawExit();
-  lasers.forEach(drawLaser);
+  drawScanner();
+  drawCamera();
   drawStartMarker();
 }
 
-function drawWaitingZone(top, bottom, label) {
+function drawWaitingZone() {
   ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.52)";
-  ctx.fillRect(corridor.left + 18, top, corridor.right - corridor.left - 36, bottom - top);
-  ctx.strokeStyle = "rgba(67, 133, 101, 0.5)";
+  ctx.fillStyle = "rgba(255,255,255,0.58)";
+  ctx.fillRect(corridor.left + 18, 245, corridor.right - corridor.left - 36, 78);
+  ctx.strokeStyle = "rgba(67, 133, 101, 0.58)";
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 7]);
-  ctx.strokeRect(corridor.left + 22, top + 4, corridor.right - corridor.left - 44, bottom - top - 8);
+  ctx.strokeRect(corridor.left + 22, 249, corridor.right - corridor.left - 44, 70);
   ctx.setLineDash([]);
   ctx.fillStyle = "#397451";
-  ctx.font = "bold 12px Trebuchet MS";
+  ctx.font = "bold 13px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText(label, pathCenterX, (top + bottom) / 2 + 4);
+  ctx.fillText("SAFE WAITING ZONE — OUTSIDE CAMERA VIEW", pathCenterX, 293);
   ctx.restore();
 }
 
@@ -131,43 +138,77 @@ function drawRoute() {
   ctx.restore();
 }
 
-function drawLaser(laser, index) {
-  const color = laser.safe ? "#26c96b" : "#f04444";
-  const beamColor = laser.safe ? "rgba(42, 207, 108, 0.32)" : "rgba(246, 55, 55, 0.38)";
-  const pulse = (Math.sin(performance.now() / 360 + index) + 1) / 2;
+function drawScanner() {
+  const box = getScannerBox();
+  const clear = isScannerClear();
+  const color = clear ? "#26a95a" : "#f04444";
 
   ctx.save();
-  ctx.fillStyle = "#536b82";
-  roundedRect(laser.x - 12, laser.y - 20, 18, 40, 6, "#536b82");
-  roundedRect(laser.x + laser.width - 6, laser.y - 20, 18, 40, 6, "#536b82");
-
-  ctx.strokeStyle = beamColor;
-  ctx.lineWidth = laser.safe ? 14 : 18;
+  ctx.strokeStyle = "#627b90";
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.moveTo(laser.x, laser.y);
-  ctx.lineTo(laser.x + laser.width, laser.y);
+  ctx.moveTo(scanner.trackLeft, scanner.y);
+  ctx.lineTo(scanner.trackRight, scanner.y);
   ctx.stroke();
 
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 9 + pulse * 10;
+  ctx.fillStyle = clear ? "rgba(38, 169, 90, 0.22)" : "rgba(240, 68, 68, 0.28)";
+  ctx.fillRect(box.x, box.y, box.width, box.height);
   ctx.strokeStyle = color;
-  ctx.lineWidth = laser.safe ? 4 : 6;
-  ctx.beginPath();
-  ctx.moveTo(laser.x, laser.y);
-  ctx.lineTo(laser.x + laser.width, laser.y);
-  ctx.stroke();
-  ctx.shadowBlur = 0;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(box.x, box.y, box.width, box.height);
 
-  ctx.fillStyle = color;
+  roundedRect(scanner.centerX - 19, scanner.y - 17, 38, 34, 8, "#526b82");
+  roundedRect(scanner.centerX - 11, scanner.y - 10, 22, 20, 6, color);
+  ctx.fillStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(laser.x, laser.y, 7, 0, Math.PI * 2);
-  ctx.arc(laser.x + laser.width, laser.y, 7, 0, Math.PI * 2);
+  ctx.arc(scanner.centerX, scanner.y, 4, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "#243b53";
   ctx.font = "bold 13px Trebuchet MS";
-  ctx.textAlign = "left";
-  ctx.fillText(`LASER ${index + 1}`, laser.x + 10, laser.y - 13);
+  ctx.textAlign = "center";
+  ctx.fillText("MOVING FLOOR SCANNER", pathCenterX, scanner.y + 52);
+  ctx.restore();
+}
+
+function drawCamera() {
+  const clear = isCameraSafe();
+  const color = clear ? "#26a95a" : "#f04444";
+  const leftAngle = camera.angle - camera.halfAngle;
+  const rightAngle = camera.angle + camera.halfAngle;
+  const leftX = camera.x + Math.sin(leftAngle) * camera.range;
+  const leftY = camera.y + Math.cos(leftAngle) * camera.range;
+  const rightX = camera.x + Math.sin(rightAngle) * camera.range;
+  const rightY = camera.y + Math.cos(rightAngle) * camera.range;
+
+  ctx.save();
+  ctx.fillStyle = clear ? "rgba(38, 169, 90, 0.14)" : "rgba(240, 68, 68, 0.18)";
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(leftX, leftY);
+  ctx.lineTo(rightX, rightY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(leftX, leftY);
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(rightX, rightY);
+  ctx.stroke();
+
+  ctx.fillStyle = "#536b82";
+  roundedRect(camera.x - 24, camera.y - 27, 48, 34, 9, "#536b82");
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(camera.x + Math.sin(camera.angle) * 13, camera.y - 10 + Math.cos(camera.angle) * 2, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#243b53";
+  ctx.font = "bold 13px Trebuchet MS";
+  ctx.textAlign = "center";
+  ctx.fillText("ROTATING SECURITY CAMERA", pathCenterX, camera.y - 37);
   ctx.restore();
 }
 
@@ -201,11 +242,11 @@ function drawPlayer() {
   ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
   ctx.fillStyle = "rgba(67, 92, 113, 0.20)";
   ctx.beginPath();
-  ctx.ellipse(0, 28, 22, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 26, 22, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffb84d";
   ctx.beginPath();
-  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.arc(0, 0, 22, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#5b3b2b";
   ctx.beginPath();
@@ -233,48 +274,107 @@ function spriteCollision(a, b) {
          a.y + a.height > b.y;
 }
 
-function updateLaser(laser, index) {
-  const phase = (elapsed + laser.phaseOffset) % laser.cycleDuration;
-  laser.safe = phase >= laser.dangerDuration;
-  const remaining = laser.safe
-    ? laser.cycleDuration - phase
-    : laser.dangerDuration - phase;
-  const status = laserStatuses[index];
-
-  status.container.classList.toggle("safe", laser.safe);
-  status.container.classList.toggle("danger", !laser.safe);
-  status.container.classList.remove("ready");
-  status.state.textContent = laser.safe ? "SAFE" : "DANGER";
-  status.countdown.textContent = laser.safe
-    ? `Danger in ${Math.max(1, Math.ceil(remaining / 1000))}s`
-    : `Safe in ${Math.max(1, Math.ceil(remaining / 1000))}s`;
+function getScannerBox() {
+  return {
+    x: scanner.centerX - scanner.halfWidth,
+    y: scanner.y - scanner.bandHeight / 2,
+    width: scanner.halfWidth * 2,
+    height: scanner.bandHeight
+  };
 }
 
-function updateLasers() {
-  lasers.forEach(updateLaser);
+function getScannerX(time) {
+  return pathCenterX + ((scanner.trackRight - scanner.trackLeft) / 2) *
+    Math.sin((time / scanner.period) * Math.PI * 2);
+}
+
+function isScannerClearAt(time) {
+  const boxCenter = getScannerX(time);
+  const boxLeft = boxCenter - scanner.halfWidth;
+  const boxRight = boxCenter + scanner.halfWidth;
+  const playerLaneLeft = pathCenterX - pathHalfWidth - player.width / 2;
+  const playerLaneRight = pathCenterX + pathHalfWidth + player.width / 2;
+  return boxRight < playerLaneLeft || boxLeft > playerLaneRight;
+}
+
+function getCameraAngle(time) {
+  return camera.sweepAngle * Math.sin((time / camera.period) * Math.PI * 2);
+}
+
+function isCameraSafeAt(time) {
+  return Math.abs(getCameraAngle(time)) >= camera.safeAngle;
+}
+
+function secondsUntilChange(isSafeAt, currentlySafe, cycleDuration) {
+  for (let offset = 100; offset <= cycleDuration; offset += 100) {
+    if (isSafeAt(elapsed + offset) !== currentlySafe) {
+      return Math.max(1, Math.ceil(offset / 1000));
+    }
+  }
+  return Math.max(1, Math.ceil(cycleDuration / 1000));
+}
+
+function updateStatus(status, safe, direction, timing) {
+  status.container.classList.remove("ready");
+  status.container.classList.toggle("safe", safe);
+  status.container.classList.toggle("danger", !safe);
+  status.state.textContent = safe ? "SAFE" : "DANGER";
+  status.direction.textContent = direction;
+  status.timing.textContent = timing;
+}
+
+function updateObstacleStatuses() {
+  const scannerClear = isScannerClear();
+  const scannerDirection = Math.cos((elapsed / scanner.period) * Math.PI * 2) >= 0
+    ? "Moving right →"
+    : "Moving left ←";
+  const scannerSeconds = secondsUntilChange(isScannerClearAt, scannerClear, scanner.period);
+  updateStatus(
+    scannerStatus,
+    scannerClear,
+    scannerDirection,
+    scannerClear ? `Clear for ${scannerSeconds}s` : `Clear in ${scannerSeconds}s`
+  );
+
+  const cameraSafe = isCameraSafe();
+  const cameraDirection = Math.cos((elapsed / camera.period) * Math.PI * 2) >= 0
+    ? "Turning right ↗"
+    : "Turning left ↖";
+  const cameraSeconds = secondsUntilChange(isCameraSafeAt, cameraSafe, camera.period);
+  updateStatus(
+    cameraStatus,
+    cameraSafe,
+    cameraDirection,
+    cameraSafe ? `Watching in ${cameraSeconds}s` : `Looks away in ${cameraSeconds}s`
+  );
+}
+
+function isScannerClear() {
+  return isScannerClearAt(elapsed);
+}
+
+function isCameraSafe() {
+  return isCameraSafeAt(elapsed);
 }
 
 function setTemporaryMessage(message) {
   temporaryMessage = message;
-  messageUntil = performance.now() + 2200;
+  messageUntil = performance.now() + 2400;
 }
 
-function resetAtLaser(index) {
-  if (index === 0) {
+function resetAfterCollision(obstacle) {
+  if (obstacle === "scanner") {
     player.x = playerStart.x;
     player.y = playerStart.y;
-    passedLasers[0] = false;
-    passedLasers[1] = false;
-    passedLasers[2] = false;
+    scannerPassed = false;
+    cameraPassed = false;
+    setTemporaryMessage("Scanner caught you! Wait until its scanning area clears the route.");
   } else {
     player.x = playerStart.x;
-    player.y = lasers[index].y + 32;
-    passedLasers[index] = false;
-    for (let laterIndex = index + 1; laterIndex < passedLasers.length; laterIndex += 1) {
-      passedLasers[laterIndex] = false;
-    }
+    player.y = cameraWaitY;
+    cameraPassed = false;
+    setTemporaryMessage("The camera spotted you! Wait here until it looks away.");
   }
-  setTemporaryMessage(`Laser ${index + 1} was DANGER. Wait for SAFE and try again!`);
   clearKeys();
 }
 
@@ -297,30 +397,40 @@ function updatePlayer(deltaScale) {
   player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
   player.y = Math.max(28, Math.min(canvas.height - player.height - 28, player.y + dy * player.speed * deltaScale));
 
-  for (let index = 0; index < lasers.length; index += 1) {
-    const laser = lasers[index];
-    const beam = { x: laser.x, y: laser.y - 4, width: laser.width, height: 8 };
-    if (!laser.safe && spriteCollision(player, beam)) {
-      resetAtLaser(index);
-      return;
-    }
+  if (spriteCollision(player, getScannerBox())) {
+    resetAfterCollision("scanner");
+    return;
   }
 
+  const playerCenterX = player.x + player.width / 2;
   const playerCenterY = player.y + player.height / 2;
-  lasers.forEach((laser, index) => {
-    if (playerCenterY < laser.y - player.height / 2 - 5) {
-      passedLasers[index] = true;
-    }
-  });
+  const distanceToCamera = Math.hypot(playerCenterX - camera.x, playerCenterY - camera.y);
+  const angleToPlayer = Math.atan2(playerCenterX - camera.x, playerCenterY - camera.y);
+  const angleDifference = Math.atan2(
+    Math.sin(angleToPlayer - camera.angle),
+    Math.cos(angleToPlayer - camera.angle)
+  );
+  if (distanceToCamera <= camera.range && Math.abs(angleDifference) < camera.halfAngle) {
+    resetAfterCollision("camera");
+    return;
+  }
+
+  if (player.y + player.height < scanner.y - scanner.bandHeight / 2) {
+    scannerPassed = true;
+  }
+  if (playerCenterY < camera.y - 25) {
+    cameraPassed = true;
+  }
 
   if (spriteCollision(player, exitDoor)) {
-    if (passedLasers.every(Boolean)) {
+    if (scannerPassed && cameraPassed) {
       completed = true;
       winMessage.classList.add("visible");
       clearKeys();
+    } else if (!scannerPassed) {
+      resetAfterCollision("scanner");
     } else {
-      const firstUnpassed = passedLasers.findIndex((passed) => !passed);
-      resetAtLaser(Math.max(0, firstUnpassed));
+      resetAfterCollision("camera");
     }
   }
 }
@@ -330,11 +440,11 @@ function drawCanvasMessage(now) {
   if (!message) return;
   ctx.save();
   ctx.fillStyle = "rgba(24, 49, 83, 0.82)";
-  roundedRect(190, 28, 520, 48, 16, ctx.fillStyle);
+  roundedRect(155, 28, 590, 48, 16, ctx.fillStyle);
   ctx.fillStyle = "#fff";
   ctx.font = "bold 18px Trebuchet MS";
   ctx.textAlign = "center";
-  ctx.fillText(message, canvas.width / 2, 59, 490);
+  ctx.fillText(message, canvas.width / 2, 59, 560);
   ctx.restore();
 }
 
@@ -345,7 +455,9 @@ function gameLoop(now) {
 
   if (started && !paused && !completed) {
     elapsed += delta;
-    updateLasers();
+    scanner.centerX = getScannerX(elapsed);
+    camera.angle = getCameraAngle(elapsed);
+    updateObstacleStatuses();
     updatePlayer(deltaScale);
   }
 
@@ -369,28 +481,32 @@ function togglePause() {
   clearKeys();
 }
 
-function setLaserReadyStatus(index) {
-  const status = laserStatuses[index];
+function setReadyStatus(status, name) {
   status.container.classList.remove("safe", "danger");
   status.container.classList.add("ready");
   status.state.textContent = "READY";
-  status.countdown.textContent = "Start when ready";
+  status.direction.textContent = name;
+  status.timing.textContent = "Start when ready";
 }
 
 function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
   elapsed = 0;
+  scanner.centerX = getScannerX(0);
+  camera.angle = getCameraAngle(0);
+  scannerPassed = false;
+  cameraPassed = false;
   started = false;
   paused = false;
   completed = false;
-  passedLasers.fill(false);
   temporaryMessage = "";
   winMessage.classList.remove("visible");
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
-  laserStatuses.forEach((_, index) => setLaserReadyStatus(index));
+  setReadyStatus(scannerStatus, "Moving pattern");
+  setReadyStatus(cameraStatus, "Turning pattern");
   clearKeys();
 }
 
@@ -400,7 +516,7 @@ function startGame() {
   lastFrameTime = performance.now();
   startMessage.classList.remove("visible");
   clearKeys();
-  updateLasers();
+  updateObstacleStatuses();
 }
 
 window.addEventListener("keydown", (event) => {
@@ -449,5 +565,8 @@ hintButton.addEventListener("click", () => {
   hintButton.textContent = showing ? "Hide Hint" : "Hint";
 });
 
-laserStatuses.forEach((_, index) => setLaserReadyStatus(index));
+scanner.centerX = getScannerX(0);
+camera.angle = getCameraAngle(0);
+setReadyStatus(scannerStatus, "Moving pattern");
+setReadyStatus(cameraStatus, "Turning pattern");
 requestAnimationFrame(gameLoop);

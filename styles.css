@@ -66,6 +66,8 @@ body {
 .obstacle-status {
   min-height: 40px;
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
@@ -322,8 +324,6 @@ canvas {
   }
   .obstacle-status {
     max-width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
     min-height: 36px;
     font-size: 0.8rem;
   }
