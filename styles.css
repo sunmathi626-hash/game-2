@@ -58,12 +58,15 @@ body {
 }
 
 .obstacle-statuses {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
 
 .obstacle-status {
+  flex: 1 1 185px;
+  min-width: 0;
   min-height: 40px;
   display: inline-flex;
   flex-wrap: wrap;
@@ -114,6 +117,7 @@ body {
 
 .utility-buttons {
   display: flex;
+  flex-shrink: 0;
   gap: 7px;
 }
 
@@ -323,6 +327,7 @@ canvas {
     justify-content: center;
   }
   .obstacle-status {
+    flex-basis: 100%;
     max-width: 100%;
     min-height: 36px;
     font-size: 0.8rem;
