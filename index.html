@@ -3,37 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Cycle Escape - Phase 21: Security Maze</title>
+  <title>Security Cycle Escape - Phase 22: Double Timing</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="game-shell">
     <header class="game-header">
       <h1>Security Cycle Escape</h1>
-      <p>Phase 21 – Security Maze</p>
+      <p>Phase 22 – Double Timing</p>
     </header>
 
-    <p id="instruction" class="instruction">Follow the wide corridor. Wait for each laser and the camera to show SAFE before crossing.</p>
+    <p id="instruction" class="instruction">Follow the straight corridor. Watch each countdown and cross only when the matching gate is SAFE or OPEN.</p>
 
-    <div class="game-tools" aria-label="Obstacle statuses and game controls">
-      <div class="obstacle-statuses" aria-label="Security maze obstacle status">
-        <div id="laserStatus" class="obstacle-status danger" role="status" aria-live="polite">
+    <div class="game-tools" aria-label="Obstacle countdowns and game controls">
+      <div class="obstacle-statuses" aria-label="Laser and door status">
+        <div id="laserOneStatus" class="obstacle-status danger" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
           <span>LASER 1</span>
           <strong id="laserOneState">READY</strong>
-          <span id="laserOneTiming">Watch the cycle</span>
+          <span id="laserOneTiming">Watch countdown</span>
         </div>
         <div id="laserTwoStatus" class="obstacle-status danger" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
           <span>LASER 2</span>
           <strong id="laserTwoState">READY</strong>
-          <span id="laserTwoTiming">Watch the cycle</span>
+          <span id="laserTwoTiming">Watch countdown</span>
         </div>
-        <div id="cameraStatus" class="obstacle-status danger" role="status" aria-live="polite">
+        <div id="doorStatus" class="obstacle-status danger" role="status" aria-live="polite">
           <span class="status-light" aria-hidden="true"></span>
-          <span>CAMERA</span>
-          <strong id="cameraState">READY</strong>
-          <span id="cameraTiming">Slow repeating sweep</span>
+          <span>AUTO DOOR</span>
+          <strong id="doorState">READY</strong>
+          <span id="doorTiming">Watch countdown</span>
         </div>
       </div>
       <div class="utility-buttons">
@@ -42,23 +42,23 @@
         <button id="restartButton" class="utility-button" type="button">Restart</button>
       </div>
     </div>
-    <p id="hintText" class="hint-text" hidden>Follow the open corridor and wait in the marked pads. The hint arrow shows your next turn; check the status panels and cross each obstacle only when it says SAFE.</p>
+    <p id="hintText" class="hint-text" hidden>Wait at the start for Laser 1, use the first marked bay before Laser 2, and use the second bay before the automatic door. Each status shows SAFE or OPEN plus how long the opportunity lasts. The cycles repeat at different speeds, so wait for a fresh green window if needed.</p>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 21 single-screen maze with two timed laser barriers and one rotating camera leading to a green exit"></canvas>
+      <canvas id="gameCanvas" width="900" height="520" aria-label="Phase 22 straight corridor with two timed laser barriers and an automatic door leading to a green exit"></canvas>
 
       <div id="startMessage" class="start-message visible" role="dialog" aria-labelledby="startTitle" aria-describedby="startInstructions">
         <div class="start-card">
-          <div class="start-icon" aria-hidden="true">↗</div>
-          <h2 id="startTitle">Security Maze</h2>
-          <p id="startInstructions">Use the arrow keys, WASD, or on-screen arrow buttons. Follow the wide corridor: right, up, right, up, left, then up to the green exit. Wait in the marked pads until each laser and the rotating camera show SAFE. Press Hint to highlight your next direction. The route has no dead ends.</p>
+          <div class="start-icon" aria-hidden="true">⏱</div>
+          <h2 id="startTitle">Double Timing</h2>
+          <p id="startInstructions">Use the arrow keys, WASD, or on-screen arrow buttons to move up the corridor. Three gates are in order: Laser 1, Laser 2, then the automatic door. Each status shows whether it is DANGEROUS or SAFE/OPEN and counts down to its next change. Wait in the clear bays and cross only during green windows; the safe periods are long enough to pass.</p>
           <button id="startButton" type="button">Start</button>
         </div>
       </div>
 
       <div id="winMessage" class="win-message" role="status" aria-live="polite">
         <div class="celebration">⭐ 🎉 ⭐</div>
-        <h2>Maze cleared!</h2>
+        <h2>Corridor cleared!</h2>
         <button id="playAgainButton" type="button">Play Again</button>
       </div>
     </div>
