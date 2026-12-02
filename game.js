@@ -45,9 +45,9 @@ const scanner = {
 const camera = {
   x: pathCenterX,
   y: 145,
-  range: 150,
+  range: 140,
   halfAngle: 0.3,
-  safeAngle: 0.5,
+  safeAngle: 0.62,
   sweepAngle: 1.05,
   period: 16000,
   angle: 0
