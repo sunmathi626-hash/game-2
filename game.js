@@ -77,6 +77,7 @@ let paused = false;
 let completed = false;
 let pendingVictory = false;
 let interactionUntil = 0;
+let phaseTransition = null;
 let lastFrameTime = performance.now();
 let lastStatusSecond = -1;
 let messageUntil = 0;
@@ -123,9 +124,45 @@ function updateParticles(delta) {
   }
 }
 
-function drawParticles() {
+function getPhaseCamera(transition) {
+  const cameraView = {
+    centerX: pathCenterX,
+    centerY: canvasHeight / 2,
+    zoom: 1,
+    fade: 0
+  };
+  if (!transition) return cameraView;
+
+  const eased = transition.progress * transition.progress * (3 - 2 * transition.progress);
+  if (transition.type === "intro") {
+    cameraView.centerY = playerStart.y + player.height / 2 +
+      (canvasHeight / 2 - playerStart.y - player.height / 2) * eased;
+    cameraView.zoom = 1.16 - 0.16 * eased;
+    cameraView.fade = 1 - eased;
+  } else if (transition.type === "outro") {
+    const exitCenterY = exitDoor.y + exitDoor.height / 2;
+    cameraView.centerY = canvasHeight / 2 + (exitCenterY - canvasHeight / 2) * eased;
+    cameraView.zoom = 1 + 0.18 * eased;
+    cameraView.fade = eased;
+  } else {
+    const exitCenterY = exitDoor.y + exitDoor.height / 2;
+    cameraView.centerY = exitCenterY + (canvasHeight / 2 - exitCenterY) * eased;
+    cameraView.zoom = 1.18 - 0.18 * eased;
+    cameraView.fade = 1 - eased;
+  }
+  return cameraView;
+}
+
+function applyPhaseCamera(targetContext, cameraView) {
+  targetContext.translate(canvasWidth / 2, canvasHeight / 2);
+  targetContext.scale(cameraView.zoom, cameraView.zoom);
+  targetContext.translate(-cameraView.centerX, -cameraView.centerY);
+}
+
+function drawParticles(transition) {
   effectsCtx.clearRect(0, 0, effectsCanvas.width, effectsCanvas.height);
   effectsCtx.save();
+  applyPhaseCamera(effectsCtx, getPhaseCamera(transition));
   for (const particle of particles) {
     effectsCtx.globalAlpha = Math.min(1, particle.life / particle.maxLife);
     effectsCtx.fillStyle = particle.color;
@@ -1033,12 +1070,58 @@ function drawCanvasMessage(now) {
   ctx.restore();
 }
 
+function advancePhaseTransition(now) {
+  if (!phaseTransition) return null;
+
+  const transition = phaseTransition;
+  const progress = Math.min(1, (now - transition.startedAt) / transition.duration);
+  if (progress < 1) return { type: transition.type, progress };
+
+  if (transition.type === "intro") {
+    phaseTransition = null;
+    startMessage.classList.remove("transition-out", "visible");
+    lastFrameTime = now;
+    lastStatusSecond = 0;
+    updateObstacleStatuses();
+    return { type: "intro", progress: 1 };
+  }
+
+  if (transition.type === "outro") {
+    winMessage.classList.add("visible");
+    phaseTransition = { type: "victory", startedAt: now, duration: 700 };
+    return { type: "victory", progress: 0 };
+  }
+
+  phaseTransition = null;
+  return { type: "victory", progress: 1 };
+}
+
+function drawPhaseScene(now, transition) {
+  const cameraView = getPhaseCamera(transition);
+  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  ctx.fillStyle = "#101820";
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  ctx.save();
+  applyPhaseCamera(ctx, cameraView);
+  drawRoom();
+  drawPlayer();
+  drawCanvasMessage(now);
+  ctx.restore();
+
+  if (cameraView.fade > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(2,7,12,${cameraView.fade})`;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.restore();
+  }
+}
+
 function gameLoop(now) {
   const delta = Math.min(now - lastFrameTime, 34);
   const deltaScale = delta / (1000 / 60);
   lastFrameTime = now;
 
-  if (started && !paused && !completed) {
+  if (started && !paused && !completed && !phaseTransition) {
     const scannerWasClear = isScannerClear(elapsed);
     const cameraWasWatching = isCameraWatching(elapsed);
     const doorWasOpen = isDoorOpen(elapsed);
@@ -1099,15 +1182,14 @@ function gameLoop(now) {
     if (pendingVictory && now >= interactionUntil) {
       pendingVictory = false;
       completed = true;
-      winMessage.classList.add("visible");
+      phaseTransition = { type: "outro", startedAt: now, duration: 850 };
     }
   }
 
+  const transition = advancePhaseTransition(now);
   updateParticles(delta);
-  drawRoom();
-  drawPlayer();
-  drawCanvasMessage(now);
-  drawParticles();
+  drawPhaseScene(now, transition);
+  drawParticles(transition);
   requestAnimationFrame(gameLoop);
 }
 
@@ -1117,7 +1199,7 @@ function clearKeys() {
 }
 
 function togglePause() {
-  if (!started || completed || pendingVictory) return;
+  if (!started || completed || pendingVictory || phaseTransition) return;
   paused = !paused;
   pauseButton.textContent = paused ? "Resume" : "Pause";
   pauseButton.setAttribute("aria-pressed", String(paused));
@@ -1128,6 +1210,7 @@ function togglePause() {
 function restartGame() {
   particles.length = 0;
   effectsCtx.clearRect(0, 0, effectsCanvas.width, effectsCanvas.height);
+  phaseTransition = null;
   player.x = playerStart.x;
   player.y = playerStart.y;
   player.facingAngle = 0;
@@ -1148,6 +1231,7 @@ function restartGame() {
   pauseButton.textContent = "Pause";
   pauseButton.setAttribute("aria-pressed", "false");
   startMessage.classList.add("visible");
+  startMessage.classList.remove("transition-out");
   setReadyStatuses();
   clearKeys();
 }
@@ -1156,10 +1240,9 @@ function startGame() {
   if (started) return;
   started = true;
   lastFrameTime = performance.now();
-  lastStatusSecond = 0;
-  startMessage.classList.remove("visible");
+  phaseTransition = { type: "intro", startedAt: lastFrameTime, duration: 1400 };
+  startMessage.classList.add("transition-out");
   clearKeys();
-  updateObstacleStatuses();
 }
 
 window.addEventListener("keydown", (event) => {
