@@ -1,5 +1,7 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const effectsCanvas = document.getElementById("effectsCanvas");
+const effectsCtx = effectsCanvas.getContext("2d");
 const winMessage = document.getElementById("winMessage");
 const playAgainButton = document.getElementById("playAgainButton");
 const mainMenuButton = document.getElementById("mainMenuButton");
@@ -65,6 +67,7 @@ const camera = {
 const automaticDoor = { y: 180, period: 17000, closedDuration: 5500, phaseOffset: 0 };
 const laser = { y: 80, period: 16000, dangerDuration: 5000, phaseOffset: 0 };
 const keys = {};
+const particles = [];
 const fullTurn = Math.PI * 2;
 
 let elapsed = 0;
@@ -78,6 +81,82 @@ let lastFrameTime = performance.now();
 let lastStatusSecond = -1;
 let messageUntil = 0;
 let temporaryMessage = "";
+
+function spawnParticles(x, y, count, colors, speed, lifetime, gravity, shape) {
+  for (let i = 0; i < count; i += 1) {
+    const angle = Math.random() * fullTurn;
+    const velocity = speed * (0.45 + Math.random() * 0.75);
+    const isConfetti = shape === "confetti";
+    const particleLifetime = lifetime * (0.75 + Math.random() * 0.5);
+    particles.push({
+      x,
+      y,
+      vx: isConfetti ? (Math.random() - 0.5) * speed * 1.4 : Math.cos(angle) * velocity,
+      vy: isConfetti ? (Math.random() - 0.1) * speed * 0.7 : Math.sin(angle) * velocity,
+      life: particleLifetime,
+      maxLife: particleLifetime,
+      gravity,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      size: isConfetti ? 3 + Math.random() * 5 : 2 + Math.random() * 3,
+      rotation: Math.random() * fullTurn,
+      spin: (Math.random() - 0.5) * 10,
+      shape
+    });
+  }
+}
+
+function updateParticles(delta) {
+  const deltaSeconds = delta / 1000;
+  const drag = Math.pow(0.985, delta / (1000 / 60));
+  for (let i = particles.length - 1; i >= 0; i -= 1) {
+    const particle = particles[i];
+    particle.life -= deltaSeconds;
+    if (particle.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    particle.vx *= drag;
+    particle.vy += particle.gravity * deltaSeconds;
+    particle.x += particle.vx * deltaSeconds;
+    particle.y += particle.vy * deltaSeconds;
+    particle.rotation += particle.spin * deltaSeconds;
+  }
+}
+
+function drawParticles() {
+  effectsCtx.clearRect(0, 0, effectsCanvas.width, effectsCanvas.height);
+  effectsCtx.save();
+  for (const particle of particles) {
+    effectsCtx.globalAlpha = Math.min(1, particle.life / particle.maxLife);
+    effectsCtx.fillStyle = particle.color;
+    effectsCtx.strokeStyle = particle.color;
+    if (particle.shape === "spark") {
+      effectsCtx.lineWidth = particle.size;
+      effectsCtx.lineCap = "round";
+      effectsCtx.shadowColor = particle.color;
+      effectsCtx.shadowBlur = particle.size * 3;
+      effectsCtx.beginPath();
+      effectsCtx.moveTo(particle.x, particle.y);
+      effectsCtx.lineTo(
+        particle.x - particle.vx * 0.025,
+        particle.y - particle.vy * 0.025
+      );
+      effectsCtx.stroke();
+      effectsCtx.shadowBlur = 0;
+    } else if (particle.shape === "confetti") {
+      effectsCtx.save();
+      effectsCtx.translate(particle.x, particle.y);
+      effectsCtx.rotate(particle.rotation);
+      effectsCtx.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 0.65);
+      effectsCtx.restore();
+    } else {
+      effectsCtx.beginPath();
+      effectsCtx.arc(particle.x, particle.y, particle.size, 0, fullTurn);
+      effectsCtx.fill();
+    }
+  }
+  effectsCtx.restore();
+}
 
 function roundedRect(x, y, width, height, radius, fill) {
   ctx.beginPath();
@@ -840,6 +919,16 @@ function collidingObstacle() {
 }
 
 function resetAfterCollision(obstacle) {
+  spawnParticles(
+    player.x + player.width / 2,
+    player.y + player.height / 2,
+    16,
+    ["#fff2a1", "#ffae46", "#ff5b50"],
+    210,
+    0.7,
+    520,
+    "spark"
+  );
   player.x = playerStart.x;
   player.y = playerStart.y;
   player.running = false;
@@ -914,6 +1003,16 @@ function updatePlayer(deltaScale) {
   if (clearOfLaser && spriteCollision(player, exitDoor)) {
     pendingVictory = true;
     interactionUntil = performance.now() + 700;
+    spawnParticles(
+      player.x + player.width / 2,
+      player.y + player.height / 2,
+      64,
+      ["#ffe36e", "#45d38c", "#4aa3ff", "#ff74bd", "#ffffff"],
+      300,
+      1.7,
+      300,
+      "confetti"
+    );
     player.running = false;
     player.movementBlend = 0;
     player.animation = "interacting";
@@ -940,7 +1039,55 @@ function gameLoop(now) {
   lastFrameTime = now;
 
   if (started && !paused && !completed) {
+    const scannerWasClear = isScannerClear(elapsed);
+    const cameraWasWatching = isCameraWatching(elapsed);
+    const doorWasOpen = isDoorOpen(elapsed);
+    const laserWasSafe = isLaserSafe(elapsed);
     elapsed += delta;
+
+    const scannerIsClear = isScannerClear(elapsed);
+    const cameraIsWatching = isCameraWatching(elapsed);
+    const doorIsOpen = isDoorOpen(elapsed);
+    const laserIsSafeNow = isLaserSafe(elapsed);
+    if (scannerWasClear !== scannerIsClear) {
+      spawnParticles(
+        scannerPosition(elapsed),
+        scanner.y,
+        7,
+        ["#8cecff", "#d9fbff"],
+        100,
+        0.5,
+        180,
+        "spark"
+      );
+    }
+    if (cameraWasWatching !== cameraIsWatching) {
+      spawnParticles(
+        camera.x,
+        camera.y,
+        8,
+        cameraIsWatching ? ["#ff5964", "#ffd0a1"] : ["#68eaff", "#d9fbff"],
+        90,
+        0.65,
+        100,
+        "orb"
+      );
+    }
+    if (doorWasOpen !== doorIsOpen) {
+      const doorColors = doorIsOpen
+        ? ["#68f0a2", "#d7ffe8", "#72e7ff"]
+        : ["#ff5964", "#ffd0a1"];
+      spawnParticles(pathCenterX - 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
+      spawnParticles(pathCenterX + 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
+    }
+    if (laserWasSafe !== laserIsSafeNow) {
+      const laserColors = laserIsSafeNow
+        ? ["#68f0a2", "#d7ffe8", "#72e7ff"]
+        : ["#ff5964", "#ffd0a1", "#ffe36e"];
+      spawnParticles(pathCenterX - 80, laser.y, 12, laserColors, 175, 0.7, 340, "spark");
+      spawnParticles(pathCenterX + 80, laser.y, 12, laserColors, 175, 0.7, 340, "spark");
+    }
+
     const doorTarget = isDoorOpen(elapsed) ? 1 : 0;
     doorOpenProgress += (doorTarget - doorOpenProgress) * Math.min(1, delta / 350);
     const statusSecond = Math.floor(elapsed / 1000);
@@ -956,9 +1103,11 @@ function gameLoop(now) {
     }
   }
 
+  updateParticles(delta);
   drawRoom();
   drawPlayer();
   drawCanvasMessage(now);
+  drawParticles();
   requestAnimationFrame(gameLoop);
 }
 
@@ -977,6 +1126,8 @@ function togglePause() {
 }
 
 function restartGame() {
+  particles.length = 0;
+  effectsCtx.clearRect(0, 0, effectsCanvas.width, effectsCanvas.height);
   player.x = playerStart.x;
   player.y = playerStart.y;
   player.facingAngle = 0;
