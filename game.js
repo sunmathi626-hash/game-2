@@ -1468,6 +1468,12 @@ function togglePause() {
   clearKeys();
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && started && !paused && !completed && !pendingVictory && !phaseTransition) {
+    togglePause();
+  }
+});
+
 function restartGame() {
   particles.length = 0;
   effectsCtx.clearRect(0, 0, effectsCanvas.width, effectsCanvas.height);
