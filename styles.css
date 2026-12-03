@@ -515,25 +515,29 @@ canvas {
   .control-button { font-size: 1.1rem; }
 }
 
-@media (max-width: 900px) {
-  .game-tools {
-    flex-direction: column;
-  }
+@media (max-width: 760px) {
   .obstacle-statuses {
     width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .obstacle-status {
-    max-width: 100%;
-    min-height: 36px;
-    font-size: 0.8rem;
-  }
-  .utility-buttons {
-    justify-content: center;
-  }
 }
 
 @media (max-width: 600px) {
+  .monitor-header {
+    flex-wrap: wrap;
+  }
+  .monitor-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .status-reading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .obstacle-status {
+    min-height: 86px;
+  }
   .utility-button {
     padding: 7px 10px;
     font-size: 0.9rem;
