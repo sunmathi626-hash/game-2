@@ -4,6 +4,7 @@ const effectsCanvas = document.getElementById("effectsCanvas");
 const effectsCtx = effectsCanvas.getContext("2d");
 const winMessage = document.getElementById("winMessage");
 const completionTime = document.getElementById("completionTime");
+const collisionCountLabel = document.getElementById("collisionCount");
 const playAgainButton = document.getElementById("playAgainButton");
 const mainMenuButton = document.getElementById("mainMenuButton");
 const restartButton = document.getElementById("restartButton");
