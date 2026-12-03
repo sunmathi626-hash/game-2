@@ -467,28 +467,95 @@ function drawWaitingZone(top, bottom) {
 function drawScanner() {
   const x = scannerPosition(elapsed);
   const clear = isScannerClear(elapsed);
-  const color = clear ? "#26a95a" : "#f04444";
+  const color = clear ? "#45f09a" : "#ff4d5b";
   const direction = scannerDirection(elapsed);
+  const now = performance.now();
+  const pulse = (Math.sin(now / 145) + 1) / 2;
+  const ringProgress = (now % 900) / 900;
+  const safeBoundary = scanner.amplitude * scanner.clearThreshold;
+  const trackStart = pathCenterX - scanner.amplitude;
+  const trackEnd = pathCenterX + scanner.amplitude;
 
   ctx.save();
-  ctx.strokeStyle = "#8296a8";
-  ctx.lineWidth = 6;
+  ctx.fillStyle = "rgba(255,60,74,0.12)";
+  ctx.fillRect(pathCenterX - safeBoundary, scanner.y - 20, safeBoundary * 2, 40);
+  ctx.fillStyle = "rgba(57,235,144,0.16)";
+  ctx.fillRect(trackStart, scanner.y - 20, scanner.amplitude - safeBoundary, 40);
+  ctx.fillRect(pathCenterX + safeBoundary, scanner.y - 20, scanner.amplitude - safeBoundary, 40);
+
+  ctx.strokeStyle = "#586d79";
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(pathCenterX - 100, scanner.y);
+  ctx.lineTo(pathCenterX + 100, scanner.y);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(165,193,206,0.72)";
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(pathCenterX - 100, scanner.y);
   ctx.lineTo(pathCenterX + 100, scanner.y);
   ctx.stroke();
 
-  ctx.fillStyle = clear ? "rgba(38,169,90,0.16)" : "rgba(240,68,68,0.22)";
-  ctx.beginPath();
-  ctx.ellipse(x, scanner.y, 36, 34, 0, 0, fullTurn);
-  ctx.fill();
+  ctx.strokeStyle = "rgba(255,182,76,0.9)";
+  ctx.lineWidth = 2;
+  for (const boundaryX of [pathCenterX - safeBoundary, pathCenterX + safeBoundary]) {
+    ctx.beginPath();
+    ctx.moveTo(boundaryX, scanner.y - 15);
+    ctx.lineTo(boundaryX, scanner.y + 15);
+    ctx.stroke();
+  }
+  for (const stopX of [trackStart, trackEnd]) {
+    ctx.fillStyle = "#d1e5ed";
+    ctx.beginPath();
+    ctx.arc(stopX, scanner.y, 4, 0, fullTurn);
+    ctx.fill();
+  }
 
-  roundedRect(x - 24, scanner.y - 15, 48, 30, 8, color);
-  roundedRect(x - 15, scanner.y - 9, 30, 6, 3, "#fff");
+  const sensorGlow = ctx.createRadialGradient(x, scanner.y, 3, x, scanner.y, 46);
+  sensorGlow.addColorStop(0, clear ? "rgba(69,240,154,0.36)" : "rgba(255,77,91,0.34)");
+  sensorGlow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = sensorGlow;
+  ctx.fillRect(x - 46, scanner.y - 46, 92, 92);
+
+  ctx.globalAlpha = 1 - ringProgress;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, scanner.y, 28 + ringProgress * 18, 19 + ringProgress * 12, 0, 0, fullTurn);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 12 + pulse * 14;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x, scanner.y - 23);
+  ctx.lineTo(x, scanner.y + 23);
+  ctx.stroke();
+
+  const housing = ctx.createLinearGradient(x - 24, scanner.y - 15, x + 24, scanner.y + 15);
+  housing.addColorStop(0, "#718692");
+  housing.addColorStop(0.5, "#354853");
+  housing.addColorStop(1, "#17242d");
+  roundedRect(x - 24, scanner.y - 15, 48, 30, 7, housing);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - 22, scanner.y - 13, 44, 26);
+  roundedRect(x - 14, scanner.y - 7, 28, 14, 4, "#101820");
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 7 + pulse * 9;
+  ctx.fillRect(x - 10, scanner.y - 2, 20, 4);
+  ctx.shadowBlur = 0;
+  ctx.restore();
+
   ctx.fillStyle = "#fff";
-  ctx.font = "bold 12px Trebuchet MS";
+  ctx.font = "bold 11px monospace";
   ctx.textAlign = "center";
-  ctx.fillText(direction === "turning" ? "TURN" : direction.toUpperCase(), x, scanner.y + 31);
+  ctx.fillText(direction === "turning" ? "REVERSING" : direction.toUpperCase(), x, scanner.y + 33);
   drawObstacleLabel("MOVING FLOOR SCANNER", scanner.y - 27);
   ctx.restore();
 }
