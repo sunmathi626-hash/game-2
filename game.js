@@ -60,7 +60,6 @@ const camera = {
   period: 18000,
   phaseOffset: 9000,
   range: 190,
-  visualRange: 190,
   coneAngle: 0.42,
   safeAngle: 1.75
 };
@@ -497,54 +496,79 @@ function drawScanner() {
 function drawCamera() {
   const angle = cameraAngle(elapsed);
   const watching = isCameraWatching(elapsed);
-  const color = watching ? "#f04444" : "#26a95a";
-  const pulse = (Math.sin(performance.now() / 190) + 1) / 2;
-  const leftAngle = angle - camera.coneAngle;
-  const rightAngle = angle + camera.coneAngle;
-  const scanDistance = 48 + ((Math.sin(performance.now() / 240) + 1) / 2) * 112;
+  const color = watching ? "#ff4d5b" : "#42d9ff";
+  const now = performance.now();
+  const pulse = (Math.sin(now / 190) + 1) / 2;
+  const detectionHalfAngle = camera.coneAngle + 0.18;
+  const leftAngle = angle - detectionHalfAngle;
+  const rightAngle = angle + detectionHalfAngle;
+  const scanDistance = camera.range * (0.32 + ((Math.sin(now / 240) + 1) / 2) * 0.55);
 
   ctx.save();
-  ctx.fillStyle = watching ? "rgba(240,68,68,0.18)" : "rgba(38,169,90,0.14)";
+  const fieldGlow = ctx.createRadialGradient(camera.x, camera.y, 8, camera.x, camera.y, camera.range);
+  fieldGlow.addColorStop(0, watching ? "rgba(255,65,82,0.22)" : "rgba(50,201,235,0.14)");
+  fieldGlow.addColorStop(1, watching ? "rgba(255,65,82,0.015)" : "rgba(50,201,235,0.008)");
+  ctx.fillStyle = fieldGlow;
   ctx.beginPath();
   ctx.moveTo(camera.x, camera.y);
   ctx.lineTo(
-    camera.x + Math.cos(leftAngle) * camera.visualRange,
-    camera.y + Math.sin(leftAngle) * camera.visualRange
+    camera.x + Math.cos(leftAngle) * camera.range,
+    camera.y + Math.sin(leftAngle) * camera.range
   );
+  ctx.arc(camera.x, camera.y, camera.range, leftAngle, rightAngle);
   ctx.lineTo(
-    camera.x + Math.cos(rightAngle) * camera.visualRange,
-    camera.y + Math.sin(rightAngle) * camera.visualRange
+    camera.x,
+    camera.y
   );
-  ctx.closePath();
   ctx.fill();
 
   ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(camera.x + Math.cos(leftAngle) * camera.range, camera.y + Math.sin(leftAngle) * camera.range);
+  ctx.arc(camera.x, camera.y, camera.range, leftAngle, rightAngle);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = watching ? "rgba(255,65,82,0.12)" : "rgba(50,201,235,0.035)";
+  ctx.fillRect(camera.x - camera.range, camera.y - 40, camera.range * 2, 80);
+  ctx.restore();
+
+  ctx.strokeStyle = watching ? "rgba(255,91,104,0.88)" : "rgba(91,220,246,0.58)";
+  ctx.lineWidth = watching ? 2 : 1.5;
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(camera.x + Math.cos(leftAngle) * camera.range, camera.y + Math.sin(leftAngle) * camera.range);
+  ctx.arc(camera.x, camera.y, camera.range, leftAngle, rightAngle);
+  ctx.lineTo(camera.x, camera.y);
+  ctx.stroke();
+
+  ctx.save();
   ctx.lineCap = "round";
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 18 + pulse * 12;
-  ctx.globalAlpha = 0.24 + pulse * 0.18;
-  ctx.lineWidth = 12 + pulse * 4;
+  ctx.strokeStyle = watching ? "#ff4557" : "#5de5ff";
+  ctx.shadowColor = ctx.strokeStyle;
+  ctx.shadowBlur = 14 + pulse * 12;
+  ctx.globalAlpha = watching ? 0.24 + pulse * 0.2 : 0.16 + pulse * 0.12;
+  ctx.lineWidth = 10 + pulse * 4;
   ctx.beginPath();
   ctx.moveTo(camera.x, camera.y);
   ctx.lineTo(
-    camera.x + Math.cos(angle) * camera.visualRange,
-    camera.y + Math.sin(angle) * camera.visualRange
+    camera.x + Math.cos(angle) * camera.range,
+    camera.y + Math.sin(angle) * camera.range
   );
   ctx.stroke();
-  ctx.globalAlpha = 0.82;
-  ctx.shadowBlur = 10 + pulse * 8;
-  ctx.lineWidth = 2.5;
+  ctx.globalAlpha = 0.9;
+  ctx.shadowBlur = 9 + pulse * 8;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(camera.x, camera.y);
   ctx.lineTo(
-    camera.x + Math.cos(angle) * camera.visualRange,
-    camera.y + Math.sin(angle) * camera.visualRange
+    camera.x + Math.cos(angle) * camera.range,
+    camera.y + Math.sin(angle) * camera.range
   );
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.shadowBlur = 16;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = watching ? "#fff0ed" : "#e4fbff";
   ctx.beginPath();
   ctx.arc(
     camera.x + Math.cos(angle) * scanDistance,
@@ -556,26 +580,51 @@ function drawCamera() {
   ctx.fill();
   ctx.restore();
 
-  roundedRect(camera.x - 19, camera.y - 13, 38, 26, 7, "#536b82");
-  const lensGlow = ctx.createRadialGradient(camera.x, camera.y, 1, camera.x, camera.y, 24);
-  lensGlow.addColorStop(0, color);
-  lensGlow.addColorStop(0.35, watching ? "rgba(240,68,68,0.65)" : "rgba(38,169,90,0.65)");
-  lensGlow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.globalAlpha = 0.45 + pulse * 0.35;
-  ctx.fillStyle = lensGlow;
-  ctx.fillRect(camera.x - 24, camera.y - 24, 48, 48);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = color;
+  ctx.strokeStyle = "#869aa7";
+  ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.arc(camera.x, camera.y, 7, 0, fullTurn);
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 10 + pulse * 12;
+  ctx.moveTo(camera.x + 14, camera.y);
+  ctx.lineTo(camera.x + 39, camera.y);
+  ctx.stroke();
+  ctx.fillStyle = "#263641";
+  ctx.beginPath();
+  ctx.arc(camera.x, camera.y, 17, 0, fullTurn);
   ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "#fff";
+  ctx.strokeStyle = "#8399a6";
   ctx.lineWidth = 2;
   ctx.stroke();
-  drawObstacleLabel("ROTATING CAMERA", camera.y - 24);
+
+  ctx.save();
+  ctx.translate(camera.x, camera.y);
+  ctx.rotate(angle);
+  const housing = ctx.createLinearGradient(-14, -12, 14, 12);
+  housing.addColorStop(0, "#718592");
+  housing.addColorStop(0.45, "#3d515f");
+  housing.addColorStop(1, "#1a2731");
+  roundedRect(-15, -12, 32, 24, 7, housing);
+  ctx.strokeStyle = "#a9bbc4";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-13, -10, 26, 20);
+  ctx.fillStyle = "#273944";
+  ctx.fillRect(-8, -8, 11, 16);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 9 + pulse * 12;
+  ctx.beginPath();
+  ctx.arc(11, 0, 6, 0, fullTurn);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#dffaff";
+  ctx.beginPath();
+  ctx.arc(12, -1, 2, 0, fullTurn);
+  ctx.fill();
+  ctx.fillStyle = watching ? "#ff525f" : "#4ee2a0";
+  ctx.beginPath();
+  ctx.arc(-9, -8, 2, 0, fullTurn);
+  ctx.fill();
+  ctx.restore();
+
+  drawObstacleLabel("CAMERA DETECTION ZONE", camera.y - 24);
   ctx.restore();
 }
 
