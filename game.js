@@ -4,6 +4,7 @@ const effectsCanvas = document.getElementById("effectsCanvas");
 const effectsCtx = effectsCanvas.getContext("2d");
 const winMessage = document.getElementById("winMessage");
 const completionTime = document.getElementById("completionTime");
+const bestTimeLabel = document.getElementById("bestTime");
 const collisionCountLabel = document.getElementById("collisionCount");
 const playAgainButton = document.getElementById("playAgainButton");
 const mainMenuButton = document.getElementById("mainMenuButton");
@@ -70,6 +71,7 @@ const laser = { y: 80, period: 16000, dangerDuration: 5000, warningDuration: 200
 const keys = {};
 const particles = [];
 const fullTurn = Math.PI * 2;
+const bestTimeStorageKey = "security-cycle-escape.best-time";
 
 let elapsed = 0;
 let doorOpenProgress = 0;
@@ -1164,6 +1166,21 @@ function formatTime(milliseconds) {
   return `${minutes}:${seconds}`;
 }
 
+function updateBestTime(milliseconds) {
+  try {
+    const savedTime = window.localStorage.getItem(bestTimeStorageKey);
+    const previousBest = savedTime === null ? null : Number(savedTime);
+    if (previousBest === null || !Number.isFinite(previousBest) || previousBest <= 0 || milliseconds < previousBest) {
+      window.localStorage.setItem(bestTimeStorageKey, String(milliseconds));
+      return milliseconds;
+    }
+    return previousBest;
+  } catch (error) {
+    if (error instanceof DOMException) return null;
+    throw error;
+  }
+}
+
 function spriteCollision(a, b) {
   return a.x < b.x + b.width &&
          a.x + a.width > b.x &&
@@ -1346,6 +1363,8 @@ function advancePhaseTransition(now) {
 
   if (transition.type === "outro") {
     completionTime.textContent = formatTime(elapsed);
+    const bestTime = updateBestTime(elapsed);
+    bestTimeLabel.textContent = bestTime === null ? "Unavailable" : formatTime(bestTime);
     collisionCountLabel.textContent = String(collisionCount);
     winMessage.classList.add("visible");
     phaseTransition = { type: "victory", startedAt: now, duration: 700 };
