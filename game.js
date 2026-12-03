@@ -65,7 +65,7 @@ const camera = {
   safeAngle: 1.75
 };
 const automaticDoor = { y: 180, period: 17000, closedDuration: 5500, phaseOffset: 0 };
-const laser = { y: 80, period: 16000, dangerDuration: 5000, phaseOffset: 0 };
+const laser = { y: 80, period: 16000, dangerDuration: 5000, warningDuration: 2000, phaseOffset: 0 };
 const keys = {};
 const particles = [];
 const fullTurn = Math.PI * 2;
@@ -614,41 +614,63 @@ function drawAutomaticDoor() {
 }
 
 function drawLaser() {
-  const safe = isLaserSafe(elapsed);
-  const color = safe ? "#26a95a" : "#f04444";
-  const pulse = (Math.sin(performance.now() / 300) + 1) / 2;
+  const mode = laserMode(elapsed);
+  const safe = mode === "safe";
+  const warning = mode === "warning";
+  const color = safe ? "#26a95a" : warning ? "#ffb13b" : "#f04444";
+  const now = performance.now();
+  const pulse = (Math.sin(now / (warning ? 115 : 300)) + 1) / 2;
+  const warningBeamOn = !warning || Math.floor(now / 170) % 2 === 0;
+  const beamFlow = (now % 850) / 850;
 
   ctx.save();
   roundedRect(pathCenterX - 91, laser.y - 21, 18, 42, 5, "#536b82");
   roundedRect(pathCenterX + 73, laser.y - 21, 18, 42, 5, "#536b82");
-  ctx.lineCap = "round";
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 20 + pulse * 18;
-  ctx.globalAlpha = safe ? 0.28 + pulse * 0.12 : 0.42 + pulse * 0.28;
-  ctx.lineWidth = 28 + pulse * 8;
-  ctx.beginPath();
-  ctx.moveTo(pathCenterX - 80, laser.y);
-  ctx.lineTo(pathCenterX + 80, laser.y);
-  ctx.stroke();
-  ctx.globalAlpha = safe ? 0.55 : 0.78;
-  ctx.shadowBlur = 12 + pulse * 12;
-  ctx.lineWidth = 9 + pulse * 2;
-  ctx.beginPath();
-  ctx.moveTo(pathCenterX - 80, laser.y);
-  ctx.lineTo(pathCenterX + 80, laser.y);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.shadowBlur = 5;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = safe ? 3 : 4 + pulse * 1.5;
-  ctx.beginPath();
-  ctx.moveTo(pathCenterX - 80, laser.y);
-  ctx.lineTo(pathCenterX + 80, laser.y);
-  ctx.stroke();
+  if (warningBeamOn || !warning) {
+    ctx.save();
+    ctx.lineCap = warning ? "butt" : "round";
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = safe ? 10 : 20 + pulse * 18;
+    ctx.globalAlpha = safe ? 0.16 + pulse * 0.08 : warning ? 0.28 + pulse * 0.2 : 0.48 + pulse * 0.3;
+    ctx.lineWidth = safe ? 7 : warning ? 12 : 28 + pulse * 8;
+    if (warning) {
+      ctx.setLineDash([12, 9]);
+      ctx.lineDashOffset = -now / 24;
+    }
+    ctx.beginPath();
+    ctx.moveTo(pathCenterX - 80, laser.y);
+    ctx.lineTo(pathCenterX + 80, laser.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = safe ? 0.58 : warning ? 0.8 : 1;
+    ctx.shadowBlur = safe ? 3 : 10 + pulse * 10;
+    ctx.lineWidth = safe ? 2 : warning ? 3 : 4 + pulse * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pathCenterX - 80, laser.y);
+    ctx.lineTo(pathCenterX + 80, laser.y);
+    ctx.stroke();
+
+    if (!safe && !warning) {
+      const flowX = pathCenterX - 80 + beamFlow * 160;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff4d1";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(flowX, laser.y, 3 + pulse * 2, 0, fullTurn);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawStatusLamp(pathCenterX - 80, laser.y, color, pulse);
   drawStatusLamp(pathCenterX + 80, laser.y, color, pulse);
-  drawObstacleLabel("LASER BARRIER", laser.y - 35);
+  drawObstacleLabel(
+    warning ? "LASER WARNING" : safe ? "LASER SAFE" : "LASER ACTIVE",
+    laser.y - 35
+  );
   ctx.restore();
 }
 
@@ -821,9 +843,26 @@ function cameraFacing(time) {
   return directions[index];
 }
 
-function isLaserSafe(time) {
+function laserMode(time) {
   const phase = ((time + laser.phaseOffset) % laser.period + laser.period) % laser.period;
-  return phase >= laser.dangerDuration;
+  if (phase < laser.dangerDuration) return "active";
+  if (phase >= laser.period - laser.warningDuration) return "warning";
+  return "safe";
+}
+
+function isLaserSafe(time) {
+  return laserMode(time) === "safe";
+}
+
+function secondsUntilLaserChange(time) {
+  const phase = ((time + laser.phaseOffset) % laser.period + laser.period) % laser.period;
+  const mode = laserMode(time);
+  const nextChange = mode === "active"
+    ? laser.dangerDuration
+    : mode === "safe"
+      ? laser.period - laser.warningDuration
+      : laser.period;
+  return Math.max(1, Math.ceil((nextChange - phase) / 1000));
 }
 
 function isDoorOpen(time) {
@@ -841,9 +880,10 @@ function secondsUntilChange(isSafeAtTime, current, period) {
   return Math.max(1, Math.ceil(period / 1000));
 }
 
-function setObstacleStatus(status, safe, label, timing) {
+function setObstacleStatus(status, safe, label, timing, warning) {
   status.container.classList.toggle("safe", safe);
-  status.container.classList.toggle("danger", !safe);
+  status.container.classList.toggle("danger", !safe && !warning);
+  status.container.classList.toggle("warning", Boolean(warning));
   status.container.classList.remove("ready");
   if (status.state.textContent !== label) status.state.textContent = label;
   if (status.timing.textContent !== timing) status.timing.textContent = timing;
@@ -874,13 +914,19 @@ function updateObstacleStatuses() {
       : `Looks away in ${cameraSeconds}s - facing ${cameraFacing(elapsed)}`
   );
 
-  const laserSafe = isLaserSafe(elapsed);
-  const laserSeconds = secondsUntilChange(isLaserSafe, laserSafe, laser.period);
+  const currentLaserMode = laserMode(elapsed);
+  const laserSafe = currentLaserMode === "safe";
+  const laserSeconds = secondsUntilLaserChange(elapsed);
   setObstacleStatus(
     obstacleStatuses.laser,
     laserSafe,
-    laserSafe ? "SAFE" : "DANGER",
-    laserSafe ? `Safe for ${laserSeconds}s` : `Safe in ${laserSeconds}s`
+    currentLaserMode === "warning" ? "WARNING" : currentLaserMode === "active" ? "ACTIVE" : "SAFE",
+    currentLaserMode === "warning"
+      ? `Activates in ${laserSeconds}s`
+      : currentLaserMode === "active"
+        ? `Safe in ${laserSeconds}s`
+        : `Safe for ${laserSeconds}s`,
+    currentLaserMode === "warning"
   );
 
   const doorOpen = isDoorOpen(elapsed);
@@ -895,7 +941,7 @@ function updateObstacleStatuses() {
 
 function setReadyStatuses() {
   Object.values(obstacleStatuses).forEach((status) => {
-    status.container.classList.remove("safe", "danger");
+    status.container.classList.remove("safe", "danger", "warning");
     status.container.classList.add("ready");
     status.state.textContent = "READY";
     status.timing.textContent = "Start to begin";
@@ -1125,13 +1171,13 @@ function gameLoop(now) {
     const scannerWasClear = isScannerClear(elapsed);
     const cameraWasWatching = isCameraWatching(elapsed);
     const doorWasOpen = isDoorOpen(elapsed);
-    const laserWasSafe = isLaserSafe(elapsed);
+    const laserModeBefore = laserMode(elapsed);
     elapsed += delta;
 
     const scannerIsClear = isScannerClear(elapsed);
     const cameraIsWatching = isCameraWatching(elapsed);
     const doorIsOpen = isDoorOpen(elapsed);
-    const laserIsSafeNow = isLaserSafe(elapsed);
+    const currentLaserMode = laserMode(elapsed);
     if (scannerWasClear !== scannerIsClear) {
       spawnParticles(
         scannerPosition(elapsed),
@@ -1163,12 +1209,15 @@ function gameLoop(now) {
       spawnParticles(pathCenterX - 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
       spawnParticles(pathCenterX + 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
     }
-    if (laserWasSafe !== laserIsSafeNow) {
-      const laserColors = laserIsSafeNow
+    if (laserModeBefore !== currentLaserMode) {
+      const laserColors = currentLaserMode === "safe"
         ? ["#68f0a2", "#d7ffe8", "#72e7ff"]
-        : ["#ff5964", "#ffd0a1", "#ffe36e"];
-      spawnParticles(pathCenterX - 80, laser.y, 12, laserColors, 175, 0.7, 340, "spark");
-      spawnParticles(pathCenterX + 80, laser.y, 12, laserColors, 175, 0.7, 340, "spark");
+        : currentLaserMode === "warning"
+          ? ["#ffb13b", "#fff0a8"]
+          : ["#ff5964", "#ffd0a1", "#ffe36e"];
+      const burstSize = currentLaserMode === "warning" ? 6 : 12;
+      spawnParticles(pathCenterX - 80, laser.y, burstSize, laserColors, 175, 0.7, 340, "spark");
+      spawnParticles(pathCenterX + 80, laser.y, burstSize, laserColors, 175, 0.7, 340, "spark");
     }
 
     const doorTarget = isDoorOpen(elapsed) ? 1 : 0;

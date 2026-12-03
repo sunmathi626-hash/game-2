@@ -88,9 +88,22 @@ body {
   background: #ffe4e1;
 }
 
+.obstacle-status.warning {
+  color: #9a5700;
+  background: #fff0c2;
+}
+
+.obstacle-status.warning .status-light {
+  animation: laserWarningPulse 450ms ease-in-out infinite alternate;
+}
+
 .obstacle-status.safe {
   color: #16783b;
   background: #dff8e7;
+}
+
+@keyframes laserWarningPulse {
+  to { opacity: 0.35; transform: scale(0.82); }
 }
 
 .obstacle-status.ready {
