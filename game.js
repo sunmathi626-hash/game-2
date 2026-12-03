@@ -3,6 +3,7 @@ const ctx = canvas.getContext("2d");
 const effectsCanvas = document.getElementById("effectsCanvas");
 const effectsCtx = effectsCanvas.getContext("2d");
 const winMessage = document.getElementById("winMessage");
+const completionTime = document.getElementById("completionTime");
 const playAgainButton = document.getElementById("playAgainButton");
 const mainMenuButton = document.getElementById("mainMenuButton");
 const restartButton = document.getElementById("restartButton");
@@ -1154,6 +1155,13 @@ function setTemporaryMessage(message) {
   messageUntil = performance.now() + 2400;
 }
 
+function formatTime(milliseconds) {
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
 function spriteCollision(a, b) {
   return a.x < b.x + b.width &&
          a.x + a.width > b.x &&
@@ -1334,6 +1342,7 @@ function advancePhaseTransition(now) {
   }
 
   if (transition.type === "outro") {
+    completionTime.textContent = formatTime(elapsed);
     winMessage.classList.add("visible");
     phaseTransition = { type: "victory", startedAt: now, duration: 700 };
     return { type: "victory", progress: 0 };
