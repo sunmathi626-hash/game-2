@@ -4,8 +4,8 @@
 
 :root {
   font-family: "Trebuchet MS", Arial, sans-serif;
-  color: #183153;
-  background: #dff5ff;
+  color: #d5e5ee;
+  background: #111a22;
 }
 
 body {
@@ -15,8 +15,8 @@ body {
   place-items: center;
   overflow: hidden;
   background:
-    radial-gradient(circle at 15% 20%, #fff 0 3%, transparent 4%),
-    linear-gradient(135deg, #c9f2ff, #fff1bf);
+    radial-gradient(ellipse at 50% 0, rgba(42, 137, 170, 0.22), transparent 48%),
+    linear-gradient(135deg, #0b1117, #192630 52%, #0c141b);
 }
 
 .game-shell {
@@ -26,13 +26,14 @@ body {
 
 .game-header h1 {
   margin: 0;
-  color: #295a9c;
+  color: #a8e8ff;
   font-size: clamp(1.35rem, 3vw, 2.2rem);
+  text-shadow: 0 0 18px rgba(67, 200, 255, 0.35);
 }
 
 .game-header p {
   margin: 2px 0 8px;
-  color: #777;
+  color: #91a7b6;
   font-weight: 700;
 }
 
@@ -41,11 +42,12 @@ body {
   padding: 7px 12px;
   display: inline-block;
   border-radius: 999px;
-  background: #fff;
-  color: #4e67a1;
+  border: 1px solid rgba(115, 177, 201, 0.32);
+  background: rgba(26, 40, 51, 0.94);
+  color: #c3d9e5;
   font-size: clamp(0.95rem, 2vw, 1.15rem);
   font-weight: 800;
-  box-shadow: 0 4px 12px rgba(64, 112, 161, 0.12);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px rgba(255, 255, 255, 0.05);
 }
 
 .game-tools {
@@ -157,10 +159,10 @@ body {
   aspect-ratio: 900 / 520;
   max-height: 66vh;
   margin: 4px auto 7px;
-  border: 8px solid #fff;
-  border-radius: 18px;
+  border: 8px solid #303f4b;
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 12px 25px rgba(49, 102, 145, 0.22);
+  box-shadow: 0 0 0 1px #607583, 0 16px 38px rgba(0, 0, 0, 0.55), 0 0 28px rgba(47, 166, 211, 0.12);
 }
 
 .start-message {
@@ -323,21 +325,21 @@ canvas {
 }
 
 .control-button {
-  border: 3px solid #fff;
-  border-radius: 16px;
-  background: #64b5f6;
-  color: white;
+  border: 2px solid #627b8a;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #344b5a, #1d2c37);
+  color: #a8e8ff;
   font-size: 1.5rem;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 5px 0 #397bb7;
+  box-shadow: 0 5px 0 #10191f, inset 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .control-button:active,
 .control-button.pressed {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #397bb7;
-  background: #4aa3e7;
+  box-shadow: 0 2px 0 #10191f;
+  background: #24657f;
 }
 
 .control-button.up { grid-column: 2; grid-row: 1; }
