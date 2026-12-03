@@ -76,6 +76,7 @@ let started = false;
 let paused = false;
 let completed = false;
 let pendingVictory = false;
+let collisionCount = 0;
 let interactionUntil = 0;
 let phaseTransition = null;
 let lastFrameTime = performance.now();
@@ -1211,6 +1212,7 @@ function collidingObstacle() {
 }
 
 function resetAfterCollision(obstacle) {
+  collisionCount += 1;
   spawnParticles(
     player.x + player.width / 2,
     player.y + player.height / 2,
@@ -1343,6 +1345,7 @@ function advancePhaseTransition(now) {
 
   if (transition.type === "outro") {
     completionTime.textContent = formatTime(elapsed);
+    collisionCountLabel.textContent = String(collisionCount);
     winMessage.classList.add("visible");
     phaseTransition = { type: "victory", startedAt: now, duration: 700 };
     return { type: "victory", progress: 0 };
@@ -1459,6 +1462,8 @@ function clearKeys() {
   document.querySelectorAll(".control-button").forEach((button) => button.classList.remove("pressed"));
 }
 
+window.addEventListener("blur", clearKeys);
+
 function togglePause() {
   if (!started || completed || pendingVictory || phaseTransition) return;
   paused = !paused;
@@ -1491,6 +1496,7 @@ function restartGame() {
   paused = false;
   completed = false;
   pendingVictory = false;
+  collisionCount = 0;
   interactionUntil = 0;
   temporaryMessage = "";
   lastStatusSecond = -1;
