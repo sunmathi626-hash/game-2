@@ -37,7 +37,19 @@ const canvasHeight = canvas.height;
 const pathCenterX = canvasWidth / 2;
 const pathHalfWidth = 78;
 const playerStart = { x: pathCenterX - 24, y: 444 };
-const player = { x: playerStart.x, y: playerStart.y, width: 48, height: 48, speed: 3.2 };
+const player = {
+  x: playerStart.x,
+  y: playerStart.y,
+  width: 48,
+  height: 48,
+  speed: 3.2,
+  runSpeed: 5.1,
+  facingAngle: 0,
+  gaitPhase: 0,
+  movementBlend: 0,
+  running: false,
+  animation: "idle"
+};
 const exitDoor = { x: pathCenterX - 45, y: 12, width: 90, height: 42 };
 const scanner = { y: 400, period: 16000, phaseOffset: 0, amplitude: 78, clearThreshold: 0.72, width: 46, height: 38 };
 const camera = {
@@ -60,6 +72,8 @@ let doorOpenProgress = 0;
 let started = false;
 let paused = false;
 let completed = false;
+let pendingVictory = false;
+let interactionUntil = 0;
 let lastFrameTime = performance.now();
 let lastStatusSecond = -1;
 let messageUntil = 0;
@@ -494,32 +508,91 @@ function drawStartMarker() {
 }
 
 function drawPlayer() {
+  const now = performance.now();
+  const interacting = player.animation === "interacting";
+  const running = player.running;
+  const gait = Math.sin(player.gaitPhase) * player.movementBlend;
+  const step = Math.abs(gait);
+  const bob = interacting
+    ? Math.sin(now / 70) * 1.4
+    : player.movementBlend > 0.02
+      ? step * (running ? 2.2 : 1.2)
+      : Math.sin(now / 480) * 0.45;
+  const armSwing = gait * (running ? 9 : 6);
+  const leftFootX = -4 - armSwing * 0.75;
+  const rightFootX = 4 + armSwing * 0.75;
+  const footY = 14 + step * 2;
+  const wave = interacting ? (Math.sin(now / 75) + 1) / 2 : 0;
+
   ctx.save();
   ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
-  ctx.fillStyle = "rgba(67,92,113,0.2)";
+  ctx.fillStyle = "rgba(0,0,0,0.42)";
   ctx.beginPath();
-  ctx.ellipse(0, 26, 22, 7, 0, 0, fullTurn);
+  ctx.ellipse(0, 20, 13, 5, 0, 0, fullTurn);
   ctx.fill();
-  ctx.fillStyle = "#ffb84d";
+
+  ctx.rotate(player.facingAngle);
+  ctx.translate(0, (running ? -1.5 : 0) - bob);
+
+  roundedRect(-7, -1, 14, 15, 4, "#263746");
+  ctx.strokeStyle = "#627d8e";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-5, 1, 10, 10);
+
+  ctx.lineCap = "round";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#26394a";
   ctx.beginPath();
-  ctx.arc(0, 0, 22, 0, fullTurn);
-  ctx.fill();
-  ctx.fillStyle = "#5b3b2b";
-  ctx.beginPath();
-  ctx.arc(-7, -4, 3, 0, fullTurn);
-  ctx.arc(7, -4, 3, 0, fullTurn);
-  ctx.fill();
-  ctx.strokeStyle = "#5b3b2b";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(0, 2, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.moveTo(-4, 7);
+  ctx.lineTo(leftFootX, footY);
+  ctx.moveTo(4, 7);
+  ctx.lineTo(rightFootX, footY);
   ctx.stroke();
-  ctx.fillStyle = "#4c88ca";
+  roundedRect(leftFootX - 4, footY - 2, 8, 5, 2, "#101820");
+  roundedRect(rightFootX - 4, footY - 2, 8, 5, 2, "#101820");
+
+  const leftHandX = -11 + armSwing;
+  const leftHandY = 3 + step;
+  const rightHandX = interacting ? 12 : 11 - armSwing;
+  const rightHandY = interacting ? -17 - wave * 2 : 3 + step;
+  ctx.strokeStyle = "#4a91a8";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(-17, -19);
-  ctx.quadraticCurveTo(0, -31, 17, -19);
-  ctx.quadraticCurveTo(0, -25, -17, -19);
+  ctx.moveTo(-6, -4);
+  ctx.lineTo(leftHandX, leftHandY);
+  ctx.moveTo(6, -4);
+  ctx.lineTo(rightHandX, rightHandY);
+  ctx.stroke();
+  ctx.fillStyle = "#e7b994";
+  ctx.beginPath();
+  ctx.arc(leftHandX, leftHandY, 2.5, 0, fullTurn);
+  ctx.arc(rightHandX, rightHandY, 2.5, 0, fullTurn);
   ctx.fill();
+
+  const uniform = ctx.createLinearGradient(-7, -7, 7, 12);
+  uniform.addColorStop(0, "#56b5c8");
+  uniform.addColorStop(1, "#24647a");
+  roundedRect(-7, -7, 14, 17, 4, uniform);
+  ctx.strokeStyle = "rgba(203,246,255,0.7)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-4, -3, 8, 7);
+  ctx.fillStyle = "#d5f7ff";
+  ctx.fillRect(-1, -2, 2, 5);
+
+  ctx.fillStyle = "#e7b994";
+  ctx.beginPath();
+  ctx.arc(0, -13, 7.5, 0, fullTurn);
+  ctx.fill();
+  ctx.fillStyle = "#24313b";
+  ctx.beginPath();
+  ctx.arc(0, -16, 7.5, Math.PI, fullTurn);
+  ctx.fill();
+  if (interacting) {
+    ctx.fillStyle = `rgba(255,230,130,${0.35 + wave * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(rightHandX + 3, rightHandY - 2, 3 + wave * 2, 0, fullTurn);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -694,6 +767,9 @@ function collidingObstacle() {
 function resetAfterCollision(obstacle) {
   player.x = playerStart.x;
   player.y = playerStart.y;
+  player.running = false;
+  player.movementBlend = 0;
+  player.animation = "idle";
   const names = {
     scanner: "The moving scanner",
     camera: "The camera",
@@ -705,7 +781,7 @@ function resetAfterCollision(obstacle) {
 }
 
 function updatePlayer(deltaScale) {
-  if (completed) return;
+  if (completed || pendingVictory) return;
 
   let dx = 0;
   let dy = 0;
@@ -718,10 +794,40 @@ function updatePlayer(deltaScale) {
     dy *= Math.SQRT1_2;
   }
 
+  const hasMovementInput = dx !== 0 || dy !== 0;
+  if (hasMovementInput) {
+    const targetAngle = Math.atan2(dy, dx) + Math.PI / 2;
+    const angleDifference = ((targetAngle - player.facingAngle + Math.PI * 3) % fullTurn) - Math.PI;
+    player.facingAngle += angleDifference * Math.min(1, deltaScale * 0.24);
+  }
+
+  const requestedRun = hasMovementInput && (keys.ShiftLeft || keys.ShiftRight);
+  const movementSpeed = requestedRun ? player.runSpeed : player.speed;
   const minPlayerX = pathCenterX - pathHalfWidth - player.width / 2;
   const maxPlayerX = pathCenterX + pathHalfWidth - player.width / 2;
-  player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * player.speed * deltaScale));
-  player.y = Math.max(20, Math.min(canvasHeight - player.height - 18, player.y + dy * player.speed * deltaScale));
+  const previousX = player.x;
+  const previousY = player.y;
+  player.x = Math.max(minPlayerX, Math.min(maxPlayerX, player.x + dx * movementSpeed * deltaScale));
+  player.y = Math.max(20, Math.min(canvasHeight - player.height - 18, player.y + dy * movementSpeed * deltaScale));
+  const distanceMoved = Math.hypot(player.x - previousX, player.y - previousY);
+  const isMoving = distanceMoved > 0.01;
+  player.running = requestedRun && isMoving;
+  player.movementBlend += ((isMoving ? 1 : 0) - player.movementBlend) * Math.min(1, deltaScale * 0.3);
+  if (isMoving) {
+    player.gaitPhase += distanceMoved * (player.running ? 0.36 : 0.25);
+  }
+
+  const targetAngle = hasMovementInput
+    ? Math.atan2(dy, dx) + Math.PI / 2
+    : player.facingAngle;
+  const remainingTurn = ((targetAngle - player.facingAngle + Math.PI * 3) % fullTurn) - Math.PI;
+  if (Math.abs(remainingTurn) > 0.12) {
+    player.animation = "turning";
+  } else if (isMoving) {
+    player.animation = player.running ? "running" : "walking";
+  } else {
+    player.animation = "idle";
+  }
 
   const obstacle = collidingObstacle();
   if (obstacle) {
@@ -731,8 +837,11 @@ function updatePlayer(deltaScale) {
 
   const clearOfLaser = player.y + player.height <= laser.y - 7;
   if (clearOfLaser && spriteCollision(player, exitDoor)) {
-    completed = true;
-    winMessage.classList.add("visible");
+    pendingVictory = true;
+    interactionUntil = performance.now() + 700;
+    player.running = false;
+    player.movementBlend = 0;
+    player.animation = "interacting";
     clearKeys();
   }
 }
@@ -765,6 +874,11 @@ function gameLoop(now) {
       updateObstacleStatuses();
     }
     updatePlayer(deltaScale);
+    if (pendingVictory && now >= interactionUntil) {
+      pendingVictory = false;
+      completed = true;
+      winMessage.classList.add("visible");
+    }
   }
 
   drawRoom();
@@ -779,7 +893,7 @@ function clearKeys() {
 }
 
 function togglePause() {
-  if (!started || completed) return;
+  if (!started || completed || pendingVictory) return;
   paused = !paused;
   pauseButton.textContent = paused ? "Resume" : "Pause";
   pauseButton.setAttribute("aria-pressed", String(paused));
@@ -790,11 +904,18 @@ function togglePause() {
 function restartGame() {
   player.x = playerStart.x;
   player.y = playerStart.y;
+  player.facingAngle = 0;
+  player.gaitPhase = 0;
+  player.movementBlend = 0;
+  player.running = false;
+  player.animation = "idle";
   elapsed = 0;
   doorOpenProgress = 0;
   started = false;
   paused = false;
   completed = false;
+  pendingVictory = false;
+  interactionUntil = 0;
   temporaryMessage = "";
   lastStatusSecond = -1;
   winMessage.classList.remove("visible");
