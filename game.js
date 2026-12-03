@@ -154,6 +154,22 @@ function drawSecurityLight(x, y, color, pulse) {
   ctx.restore();
 }
 
+function drawStatusLamp(x, y, color, pulse) {
+  ctx.save();
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, 22);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = 0.3 + pulse * 0.3;
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 22, y - 22, 44, 44);
+  ctx.globalAlpha = 1;
+  roundedRect(x - 8, y - 6, 16, 12, 4, "#101820");
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 7 + pulse * 10;
+  roundedRect(x - 4, y - 3, 8, 6, 3, color);
+  ctx.restore();
+}
+
 function drawRoom() {
   const wallGradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
   wallGradient.addColorStop(0, "#26333e");
@@ -366,8 +382,10 @@ function drawCamera() {
   const angle = cameraAngle(elapsed);
   const watching = isCameraWatching(elapsed);
   const color = watching ? "#f04444" : "#26a95a";
+  const pulse = (Math.sin(performance.now() / 190) + 1) / 2;
   const leftAngle = angle - camera.coneAngle;
   const rightAngle = angle + camera.coneAngle;
+  const scanDistance = 48 + ((Math.sin(performance.now() / 240) + 1) / 2) * 112;
 
   ctx.save();
   ctx.fillStyle = watching ? "rgba(240,68,68,0.18)" : "rgba(38,169,90,0.14)";
@@ -384,21 +402,60 @@ function drawCamera() {
   ctx.closePath();
   ctx.fill();
 
+  ctx.save();
+  ctx.lineCap = "round";
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 18 + pulse * 12;
+  ctx.globalAlpha = 0.24 + pulse * 0.18;
+  ctx.lineWidth = 12 + pulse * 4;
   ctx.beginPath();
   ctx.moveTo(camera.x, camera.y);
   ctx.lineTo(
-    camera.x + Math.cos(angle) * 70,
-    camera.y + Math.sin(angle) * 70
+    camera.x + Math.cos(angle) * camera.visualRange,
+    camera.y + Math.sin(angle) * camera.visualRange
   );
   ctx.stroke();
+  ctx.globalAlpha = 0.82;
+  ctx.shadowBlur = 10 + pulse * 8;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(camera.x, camera.y);
+  ctx.lineTo(
+    camera.x + Math.cos(angle) * camera.visualRange,
+    camera.y + Math.sin(angle) * camera.visualRange
+  );
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(
+    camera.x + Math.cos(angle) * scanDistance,
+    camera.y + Math.sin(angle) * scanDistance,
+    3 + pulse * 2,
+    0,
+    fullTurn
+  );
+  ctx.fill();
+  ctx.restore();
 
   roundedRect(camera.x - 19, camera.y - 13, 38, 26, 7, "#536b82");
+  const lensGlow = ctx.createRadialGradient(camera.x, camera.y, 1, camera.x, camera.y, 24);
+  lensGlow.addColorStop(0, color);
+  lensGlow.addColorStop(0.35, watching ? "rgba(240,68,68,0.65)" : "rgba(38,169,90,0.65)");
+  lensGlow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = 0.45 + pulse * 0.35;
+  ctx.fillStyle = lensGlow;
+  ctx.fillRect(camera.x - 24, camera.y - 24, 48, 48);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(camera.x, camera.y, 7, 0, fullTurn);
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10 + pulse * 12;
   ctx.fill();
+  ctx.shadowBlur = 0;
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -410,6 +467,7 @@ function drawAutomaticDoor() {
   const open = isDoorOpen(elapsed);
   const color = open ? "#26a95a" : "#f04444";
   const shift = doorOpenProgress * 42;
+  const pulse = (Math.sin(performance.now() / 300) + 1) / 2;
 
   ctx.save();
   ctx.fillStyle = "rgba(83,107,130,0.12)";
@@ -433,6 +491,8 @@ function drawAutomaticDoor() {
   ctx.strokeStyle = color;
   ctx.lineWidth = 3;
   ctx.strokeRect(pathCenterX - 92, automaticDoor.y - 23, 184, 46);
+  drawStatusLamp(pathCenterX - 103, automaticDoor.y, color, pulse);
+  drawStatusLamp(pathCenterX + 103, automaticDoor.y, color, pulse);
   drawObstacleLabel("AUTOMATIC DOOR", automaticDoor.y - 29);
   ctx.restore();
 }
@@ -445,18 +505,33 @@ function drawLaser() {
   ctx.save();
   roundedRect(pathCenterX - 91, laser.y - 21, 18, 42, 5, "#536b82");
   roundedRect(pathCenterX + 73, laser.y - 21, 18, 42, 5, "#536b82");
-  ctx.strokeStyle = safe ? "rgba(38,169,90,0.2)" : `rgba(240,68,68,${0.25 + pulse * 0.2})`;
-  ctx.lineWidth = 18;
-  ctx.beginPath();
-  ctx.moveTo(pathCenterX - 80, laser.y);
-  ctx.lineTo(pathCenterX + 80, laser.y);
-  ctx.stroke();
+  ctx.lineCap = "round";
   ctx.strokeStyle = color;
-  ctx.lineWidth = safe ? 4 : 5 + pulse * 2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 20 + pulse * 18;
+  ctx.globalAlpha = safe ? 0.28 + pulse * 0.12 : 0.42 + pulse * 0.28;
+  ctx.lineWidth = 28 + pulse * 8;
   ctx.beginPath();
   ctx.moveTo(pathCenterX - 80, laser.y);
   ctx.lineTo(pathCenterX + 80, laser.y);
   ctx.stroke();
+  ctx.globalAlpha = safe ? 0.55 : 0.78;
+  ctx.shadowBlur = 12 + pulse * 12;
+  ctx.lineWidth = 9 + pulse * 2;
+  ctx.beginPath();
+  ctx.moveTo(pathCenterX - 80, laser.y);
+  ctx.lineTo(pathCenterX + 80, laser.y);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 5;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = safe ? 3 : 4 + pulse * 1.5;
+  ctx.beginPath();
+  ctx.moveTo(pathCenterX - 80, laser.y);
+  ctx.lineTo(pathCenterX + 80, laser.y);
+  ctx.stroke();
+  drawStatusLamp(pathCenterX - 80, laser.y, color, pulse);
+  drawStatusLamp(pathCenterX + 80, laser.y, color, pulse);
   drawObstacleLabel("LASER BARRIER", laser.y - 35);
   ctx.restore();
 }
