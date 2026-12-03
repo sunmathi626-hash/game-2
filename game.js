@@ -2,6 +2,7 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const winMessage = document.getElementById("winMessage");
 const playAgainButton = document.getElementById("playAgainButton");
+const mainMenuButton = document.getElementById("mainMenuButton");
 const restartButton = document.getElementById("restartButton");
 const pauseButton = document.getElementById("pauseButton");
 const hintButton = document.getElementById("hintButton");
@@ -660,7 +661,11 @@ document.querySelectorAll(".control-button").forEach((button) => {
 
 startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", restartGame);
-playAgainButton.addEventListener("click", restartGame);
+playAgainButton.addEventListener("click", () => {
+  restartGame();
+  startGame();
+});
+mainMenuButton.addEventListener("click", restartGame);
 pauseButton.addEventListener("click", togglePause);
 hintButton.addEventListener("click", () => {
   const showing = hintText.hidden;

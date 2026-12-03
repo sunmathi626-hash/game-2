@@ -232,13 +232,21 @@ canvas {
 
 .win-message {
   position: absolute;
+  z-index: 3;
   inset: 0;
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(30, 74, 116, 0.75);
-  color: white;
+  gap: 8px;
+  padding: clamp(16px, 4vw, 36px);
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.38) 0 5%, transparent 6%),
+    radial-gradient(circle at 85% 78%, rgba(255, 236, 130, 0.36) 0 7%, transparent 8%),
+    linear-gradient(135deg, rgba(91, 61, 190, 0.96), rgba(30, 164, 164, 0.96) 55%, rgba(248, 146, 77, 0.96));
+  color: #fff;
+  text-shadow: 0 2px 5px rgba(34, 30, 87, 0.35);
 }
 
 .win-message.visible {
@@ -246,8 +254,10 @@ canvas {
 }
 
 .win-message h2 {
-  margin: 8px 0 16px;
-  font-size: clamp(2rem, 6vw, 3.6rem);
+  max-width: 760px;
+  margin: 4px 0;
+  font-size: clamp(1.45rem, 4.5vw, 3rem);
+  line-height: 1.15;
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
 }
 
@@ -256,11 +266,31 @@ canvas {
   animation: bounce 0.7s ease-in-out infinite alternate;
 }
 
+.victory-stars,
+.victory-message {
+  margin: 2px 0;
+  font-size: clamp(1rem, 2.4vw, 1.35rem);
+  font-weight: 800;
+}
+
+.victory-stars strong {
+  color: #ffec82;
+  font-size: 1.2em;
+}
+
+.victory-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
 @keyframes bounce {
   to { transform: translateY(-8px) scale(1.05); }
 }
 
-#playAgainButton {
+.victory-buttons button {
   border: 0;
   border-radius: 999px;
   padding: 12px 24px;
@@ -272,7 +302,12 @@ canvas {
   box-shadow: 0 6px 0 #d8a51d;
 }
 
-#playAgainButton:active {
+.victory-buttons button:last-child {
+  background: #fff;
+  box-shadow: 0 6px 0 #c9d8e6;
+}
+
+.victory-buttons button:active {
   transform: translateY(4px);
   box-shadow: 0 2px 0 #d8a51d;
 }
