@@ -502,6 +502,11 @@ canvas {
   background: #24657f;
 }
 
+button:focus-visible {
+  outline: 3px solid #8cecff;
+  outline-offset: 3px;
+}
+
 .control-button.up { grid-column: 2; grid-row: 1; }
 .control-button.left { grid-column: 1; grid-row: 2; }
 .control-button.down { grid-column: 2; grid-row: 2; }
