@@ -15,39 +15,47 @@
 
     <p id="instruction" class="instruction">Follow the route upward: scanner, camera, automatic door, then laser. Cross only when each status is green.</p>
 
-    <div class="game-tools" aria-label="Obstacle countdowns and game controls">
+    <section class="game-tools security-monitor" aria-label="Security monitoring dashboard">
+      <header class="monitor-header">
+        <div class="monitor-heading">
+          <span class="monitor-mark" aria-hidden="true">⌁</span>
+          <div>
+            <p class="monitor-kicker">FACILITY CONTROL // 24</p>
+            <h2>Security monitoring</h2>
+          </div>
+        </div>
+        <div class="monitor-actions">
+          <span class="monitor-live"><span aria-hidden="true"></span> LIVE MONITORING</span>
+          <div class="utility-buttons" aria-label="Game controls">
+            <button id="hintButton" class="utility-button" type="button" aria-expanded="false">Hint</button>
+            <button id="pauseButton" class="utility-button" type="button" aria-pressed="false">Pause</button>
+            <button id="restartButton" class="utility-button" type="button">Restart</button>
+          </div>
+        </div>
+      </header>
       <div class="obstacle-statuses" aria-label="Security obstacle status">
         <div id="scannerStatus" class="obstacle-status ready" role="status" aria-live="polite">
-          <span class="status-light" aria-hidden="true"></span>
-          <span>SCANNER</span>
-          <strong id="scannerState">READY</strong>
-          <span id="scannerTiming">Start to begin</span>
+          <div class="status-card-head"><span class="status-category">01 / MOTION SENSOR</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="status-reading"><span class="status-name">Scanner cycle</span><strong id="scannerState">READY</strong></div>
+          <span id="scannerTiming" class="status-detail">Start to begin</span>
         </div>
         <div id="cameraStatus" class="obstacle-status ready" role="status" aria-live="polite">
-          <span class="status-light" aria-hidden="true"></span>
-          <span>CAMERA</span>
-          <strong id="cameraState">READY</strong>
-          <span id="cameraTiming">Start to begin</span>
+          <div class="status-card-head"><span class="status-category">02 / OPTICAL</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="status-reading"><span class="status-name">Camera activity</span><strong id="cameraState">READY</strong></div>
+          <span id="cameraTiming" class="status-detail">Start to begin</span>
         </div>
         <div id="doorStatus" class="obstacle-status ready" role="status" aria-live="polite">
-          <span class="status-light" aria-hidden="true"></span>
-          <span>AUTO DOOR</span>
-          <strong id="doorState">READY</strong>
-          <span id="doorTiming">Start to begin</span>
+          <div class="status-card-head"><span class="status-category">03 / ACCESS CONTROL</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="status-reading"><span class="status-name">Automatic door</span><strong id="doorState">READY</strong></div>
+          <span id="doorTiming" class="status-detail">Start to begin</span>
         </div>
         <div id="laserStatus" class="obstacle-status ready" role="status" aria-live="polite">
-          <span class="status-light" aria-hidden="true"></span>
-          <span>LASER</span>
-          <strong id="laserState">READY</strong>
-          <span id="laserTiming">Start to begin</span>
+          <div class="status-card-head"><span class="status-category">04 / BEAM GRID</span><span class="status-light" aria-hidden="true"></span></div>
+          <div class="status-reading"><span class="status-name">Laser barrier</span><strong id="laserState">READY</strong></div>
+          <span id="laserTiming" class="status-detail">Start to begin</span>
         </div>
       </div>
-      <div class="utility-buttons">
-        <button id="hintButton" class="utility-button" type="button" aria-expanded="false">Hint</button>
-        <button id="pauseButton" class="utility-button" type="button" aria-pressed="false">Pause</button>
-        <button id="restartButton" class="utility-button" type="button">Restart</button>
-      </div>
-    </div>
+    </section>
     <p id="hintText" class="hint-text" hidden>Use each waiting bay: cross the scanner only when its head reaches a green end zone, pass the camera when it looks away, pass the automatic door only when its panels finish opening and the status reads OPEN, and cross the laser only while SAFE. The door is timer-controlled, not proximity-activated: it stays locked for 5.5 seconds, then its opening window begins for the remaining 11.5 seconds of the 17-second cycle. The scanner sweeps smoothly on a repeating 16-second cycle; its position, safe zones, and countdown use the same timing. The camera's outlined cone and horizontal band mark its detection zone. The laser follows a 16-second cycle: active for 5 seconds, safe for 9 seconds, then a 2-second warning before activation. A collision sends you back to the start.</p>
 
     <div class="canvas-wrap">
