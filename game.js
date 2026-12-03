@@ -1507,6 +1507,11 @@ function startGame() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyP" || event.code === "Escape") {
+    event.preventDefault();
+    if (!event.repeat) togglePause();
+    return;
+  }
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"].includes(event.code)) {
     event.preventDefault();
   }
