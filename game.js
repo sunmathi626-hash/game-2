@@ -696,36 +696,101 @@ function drawCamera() {
 }
 
 function drawAutomaticDoor() {
-  const open = isDoorOpen(elapsed);
-  const color = open ? "#26a95a" : "#f04444";
-  const shift = doorOpenProgress * 42;
-  const pulse = (Math.sin(performance.now() / 300) + 1) / 2;
+  const mode = automaticDoorMode(elapsed, doorOpenProgress);
+  const open = mode === "open";
+  const moving = mode === "opening" || mode === "closing";
+  const color = open ? "#45f09a" : moving ? "#ffb13b" : "#ff4d5b";
+  const shift = doorOpenProgress * 48;
+  const pulse = (Math.sin(performance.now() / (moving ? 160 : 300)) + 1) / 2;
 
   ctx.save();
-  ctx.fillStyle = "rgba(83,107,130,0.12)";
-  ctx.fillRect(pathCenterX - 92, automaticDoor.y - 23, 184, 46);
+  ctx.fillStyle = "rgba(4,10,15,0.65)";
+  ctx.fillRect(pathCenterX - 108, automaticDoor.y - 31, 216, 62);
+  roundedRect(pathCenterX - 103, automaticDoor.y - 28, 206, 56, 6, "#25343e");
+  ctx.strokeStyle = "#758995";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(pathCenterX - 100, automaticDoor.y - 25, 200, 50);
+
+  ctx.fillStyle = "#111a22";
+  ctx.fillRect(pathCenterX - 89, automaticDoor.y - 22, 178, 44);
+  ctx.strokeStyle = "#8297a2";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(pathCenterX - 91, automaticDoor.y - 24);
+  ctx.lineTo(pathCenterX + 91, automaticDoor.y - 24);
+  ctx.moveTo(pathCenterX - 91, automaticDoor.y + 24);
+  ctx.lineTo(pathCenterX + 91, automaticDoor.y + 24);
+  ctx.stroke();
+
+  if (doorOpenProgress > 0.08) {
+    const openingGlow = ctx.createLinearGradient(pathCenterX - 60, 0, pathCenterX + 60, 0);
+    openingGlow.addColorStop(0, "rgba(69,240,154,0)");
+    openingGlow.addColorStop(0.5, `rgba(69,240,154,${0.06 + doorOpenProgress * 0.14})`);
+    openingGlow.addColorStop(1, "rgba(69,240,154,0)");
+    ctx.fillStyle = openingGlow;
+    ctx.fillRect(pathCenterX - 58, automaticDoor.y - 17, 116, 34);
+  }
+
+  const panelGradient = ctx.createLinearGradient(0, automaticDoor.y - 19, 0, automaticDoor.y + 19);
+  panelGradient.addColorStop(0, "#607583");
+  panelGradient.addColorStop(0.48, "#364a56");
+  panelGradient.addColorStop(1, "#1c2a33");
   roundedRect(
     pathCenterX - 84 - shift,
     automaticDoor.y - 19,
     76,
     38,
-    5,
-    open ? "#a8dbb8" : "#536b82"
+    4,
+    panelGradient
   );
   roundedRect(
     pathCenterX + 8 + shift,
     automaticDoor.y - 19,
     76,
     38,
-    5,
-    open ? "#a8dbb8" : "#536b82"
+    4,
+    panelGradient
   );
+
+  ctx.strokeStyle = "rgba(202,219,226,0.45)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i += 1) {
+    const leftPanelX = pathCenterX - 72 - shift + i * 12;
+    const rightPanelX = pathCenterX + 20 + shift + i * 12;
+    ctx.beginPath();
+    ctx.moveTo(leftPanelX, automaticDoor.y - 11);
+    ctx.lineTo(leftPanelX, automaticDoor.y + 11);
+    ctx.moveTo(rightPanelX, automaticDoor.y - 11);
+    ctx.lineTo(rightPanelX, automaticDoor.y + 11);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#c5d6dd";
+  ctx.fillRect(pathCenterX - 15 - shift, automaticDoor.y - 6, 3, 12);
+  ctx.fillRect(pathCenterX + 12 + shift, automaticDoor.y - 6, 3, 12);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10 + pulse * 10;
   ctx.strokeRect(pathCenterX - 92, automaticDoor.y - 23, 184, 46);
+  ctx.shadowBlur = 0;
+
+  for (let i = 0; i < 10; i += 1) {
+    const lit = i / 10 < doorOpenProgress;
+    ctx.fillStyle = lit ? color : "#35434d";
+    ctx.fillRect(pathCenterX - 35 + i * 7, automaticDoor.y - 32, 5, 3);
+  }
+
   drawStatusLamp(pathCenterX - 103, automaticDoor.y, color, pulse);
   drawStatusLamp(pathCenterX + 103, automaticDoor.y, color, pulse);
-  drawObstacleLabel("AUTOMATIC DOOR", automaticDoor.y - 29);
+  const label = mode === "open"
+    ? "AUTO DOOR // OPEN"
+    : mode === "opening"
+      ? "DOOR OPENING"
+      : mode === "closing"
+        ? "DOOR CLOSING"
+        : "DOOR LOCKED";
+  drawObstacleLabel(label, automaticDoor.y - 34);
   ctx.restore();
 }
 
@@ -986,6 +1051,11 @@ function isDoorOpen(time) {
   return phase >= automaticDoor.closedDuration;
 }
 
+function automaticDoorMode(time, progress) {
+  if (isDoorOpen(time)) return progress >= 0.95 ? "open" : "opening";
+  return progress > 0.05 ? "closing" : "locked";
+}
+
 function secondsUntilChange(isSafeAtTime, current, period) {
   const step = 100;
   for (let offset = step; offset <= period + step; offset += step) {
@@ -1045,13 +1115,28 @@ function updateObstacleStatuses() {
     currentLaserMode === "warning"
   );
 
-  const doorOpen = isDoorOpen(elapsed);
-  const doorSeconds = secondsUntilChange(isDoorOpen, doorOpen, automaticDoor.period);
+  const doorCycleOpen = isDoorOpen(elapsed);
+  const doorSeconds = secondsUntilChange(isDoorOpen, doorCycleOpen, automaticDoor.period);
+  const doorMode = automaticDoorMode(elapsed, doorOpenProgress);
+  const doorSafe = doorMode === "open";
   setObstacleStatus(
     obstacleStatuses.door,
-    doorOpen,
-    doorOpen ? "OPEN" : "CLOSED",
-    doorOpen ? `Open for ${doorSeconds}s` : `Opens in ${doorSeconds}s`
+    doorSafe,
+    doorMode === "open"
+      ? "OPEN"
+      : doorMode === "opening"
+        ? "OPENING"
+        : doorMode === "closing"
+          ? "CLOSING"
+          : "LOCKED",
+    doorMode === "opening"
+      ? "Panels moving - wait"
+      : doorMode === "closing"
+        ? "Closing - move clear"
+        : doorSafe
+          ? `Open for ${doorSeconds}s`
+          : `Opens in ${doorSeconds}s`,
+    doorMode === "opening" || doorMode === "closing"
   );
 }
 
@@ -1105,7 +1190,7 @@ function collidingObstacle() {
     width: 172,
     height: 36
   };
-  if (!isDoorOpen(elapsed) && spriteCollision(player, doorBox)) return "door";
+  if (automaticDoorMode(elapsed, doorOpenProgress) !== "open" && spriteCollision(player, doorBox)) return "door";
 
   const laserBox = {
     x: pathCenterX - 84,
@@ -1287,6 +1372,7 @@ function gameLoop(now) {
     const scannerWasClear = isScannerClear(elapsed);
     const cameraWasWatching = isCameraWatching(elapsed);
     const doorWasOpen = isDoorOpen(elapsed);
+    const previousDoorMode = automaticDoorMode(elapsed, doorOpenProgress);
     const laserModeBefore = laserMode(elapsed);
     elapsed += delta;
 
@@ -1338,8 +1424,9 @@ function gameLoop(now) {
 
     const doorTarget = isDoorOpen(elapsed) ? 1 : 0;
     doorOpenProgress += (doorTarget - doorOpenProgress) * Math.min(1, delta / 350);
+    const currentDoorMode = automaticDoorMode(elapsed, doorOpenProgress);
     const statusSecond = Math.floor(elapsed / 1000);
-    if (statusSecond !== lastStatusSecond) {
+    if (statusSecond !== lastStatusSecond || previousDoorMode !== currentDoorMode) {
       lastStatusSecond = statusSecond;
       updateObstacleStatuses();
     }
