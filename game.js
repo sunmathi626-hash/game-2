@@ -1407,7 +1407,7 @@ function gameLoop(now) {
     if (doorWasOpen !== doorIsOpen) {
       const doorColors = doorIsOpen
         ? ["#68f0a2", "#d7ffe8", "#72e7ff"]
-        : ["#ff5964", "#ffd0a1"];
+        : ["#ffb13b", "#fff0a8"];
       spawnParticles(pathCenterX - 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
       spawnParticles(pathCenterX + 84, automaticDoor.y, 9, doorColors, 130, 0.65, 260, "spark");
     }
