@@ -124,32 +124,33 @@ body {
 }
 
 .utility-button {
-  border: 0;
-  border-radius: 10px;
+  border: 1px solid #536a79;
+  border-radius: 8px;
   padding: 8px 13px;
-  background: #fff;
-  color: #295a9c;
+  background: linear-gradient(145deg, #354a58, #1d2b35);
+  color: #c4deeb;
   font: inherit;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 3px 0 #b6d5e8;
+  box-shadow: 0 3px 0 #0c1318, inset 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .utility-button:hover {
-  background: #eef8ff;
+  background: linear-gradient(145deg, #426073, #263d4a);
 }
 
 .utility-button:active {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #b6d5e8;
+  box-shadow: 0 1px 0 #0c1318;
 }
 
 .hint-text {
   margin: 0 auto 6px;
   padding: 7px 12px;
-  border-radius: 10px;
-  background: #fff7cf;
-  color: #694d08;
+  border: 1px solid #557080;
+  border-radius: 8px;
+  background: #192832;
+  color: #c7dce6;
   font-weight: 700;
 }
 
